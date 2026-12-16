@@ -1,17 +1,25 @@
 {
   "@@locale": "zh-Hant",
+  "appearance": "外觀",
+  "automatic": "自動",
   "back": "返回",
   "cancel": "取消",
+  "choosePath": "選擇…",
   "close": "關閉",
+  "dark": "深色",
   "decrease": "減少{label}",
   "done": "完成",
   "hideInspector": "隱藏檢閱器",
   "hideSidebar": "隱藏側邊欄",
   "increase": "增加{label}",
+  "language": "語言",
+  "light": "淺色",
   "message": "訊息",
+  "openSettings": "設定…",
   "send": "傳送",
   "sendKeys": "傳送（{keys}）",
   "settings": "設定",
   "showSidebar": "顯示側邊欄",
-  "stop": "停止"
+  "stop": "停止",
+  "systemLanguage": "跟隨系統"
 }

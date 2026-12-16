@@ -36,17 +36,6 @@ func main() {
 			size.Vibrancy = mygo.VibrancySidebar // behind the sidebar, which draws no background
 		}
 		mygo.NewWindow(size)
-
-		var settings *mygo.Window
-		a.OpenSettings = func() {
-			if settings != nil {
-				settings.Focus()
-				return
-			}
-			settings = mygo.NewWindow(mygo.WindowOptions{Title: "Settings", Width: 560, Height: 380, DisableResize: true,
-				TitleBarStyle: mygo.TitleBarHiddenInset, Content: ui.View(a.Settings)})
-			settings.OnClosed(func() { settings = nil })
-		}
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)

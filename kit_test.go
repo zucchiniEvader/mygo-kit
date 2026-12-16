@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -435,6 +436,84 @@ func TestNavigationStack(t *testing.T) {
 	if !tt.HasText("Showing sent/all") || !tt.HasText("Inbox") {
 		t.Errorf("wide, it shows %v", tt.Texts())
 	}
+}
+
+// The window of the settings is as high as its pane, up to a limit.
+func TestSettingsFit(t *testing.T) {
+	Use(Lookup("darwin"))
+	t.Cleanup(func() { Use(nil) })
+	rows := func(n int) func() {
+		return func() {
+			Section("", func() {
+				for i := range n {
+					ValueRow(fmt.Sprint("Row ", i), "1")
+				}
+			})
+		}
+	}
+	at, height := ui.NewSignal("few"), float32(0)
+	tt := show(t, 560, 320, func() {
+		settings(at, []Pane{{ID: "few", Label: "Few", Content: rows(2)}, {ID: "many", Label: "Many", Content: rows(8)}}, func(h float32) { height = h })
+	})
+	tt.Advance(time.Second)
+	few := height
+	last, _ := tt.Find("Row 1")
+	if end := last.Y + last.H; few < end || few > end+80 {
+		t.Errorf("%v high for rows that end at %v", few, end)
+	}
+	click(t, tt, "Many")
+	tt.Advance(time.Second)
+	if want := few + 6*Current().Metrics.FormRow; height < want-2 || height > want+2 {
+		t.Errorf("%v high with six more rows, want %v", height, want)
+	}
+}
+
+func TestPickers(t *testing.T) {
+	each(t, func(t *testing.T) {
+		look, path := ui.NewSignal(Automatic), ui.NewSignal("")
+		asked := make(chan mygo.OpenDialogOptions, 1)
+		was := choosePaths
+		choosePaths = func(o mygo.OpenDialogOptions) ([]string, error) {
+			asked <- o
+			return []string{"/opt/bin/tool"}, nil
+		}
+		t.Cleanup(func() { choosePaths = was })
+		tt := show(t, 500, 400, func() {
+			AppearancePicker(look)
+			LanguagePicker()
+			PathField("Program", path, PathOptions{})
+		})
+		pick := func(button, item string) {
+			t.Helper()
+			click(t, tt, button)
+			if err := tt.ChooseMenuItem(item); err != nil {
+				t.Fatalf("%v in %q", err, tt.Menu())
+			}
+			tt.Frame()
+		}
+		pick("Appearance: Automatic", "Dark")
+		if look.Peek() != Dark {
+			t.Errorf("chose %v", look.Peek())
+		}
+		if _, ok := tt.Find("Language: System Default"); !ok {
+			t.Error("no choice of a language")
+		}
+		pick("Program: Automatic", "Choose…")
+		if o := <-asked; o.Directory || o.Title != "Program" {
+			t.Errorf("asked %+v", o)
+		}
+		for range 100 {
+			if path.Peek() != "" {
+				break
+			}
+			time.Sleep(5 * time.Millisecond)
+			tt.Frame()
+		}
+		pick("Program: tool", "Automatic")
+		if path.Peek() != "" {
+			t.Errorf("%q is chosen still", path.Peek())
+		}
+	})
 }
 
 func TestSettings(t *testing.T) {

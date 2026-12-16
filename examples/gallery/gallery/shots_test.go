@@ -59,6 +59,30 @@ func TestPages(t *testing.T) {
 	}
 }
 
+// TestSettings shows the settings as their window does.
+func TestSettings(t *testing.T) {
+	for _, design := range []string{"darwin", "ios", "windows"} {
+		for _, dark := range []bool{false, true} {
+			name := design + "-settings"
+			if dark {
+				name += "-dark"
+			}
+			t.Run(name, func(t *testing.T) {
+				kit.Use(kit.Lookup(design))
+				t.Cleanup(func() { kit.Use(nil) })
+				a := New()
+				tt := ui.NewTesterWith(a.Settings.View, 560, 420, ui.TesterOptions{Dark: dark})
+				t.Cleanup(tt.Close)
+				tt.Advance(time.Second)
+				if got := tt.Untracked(); len(got) > 0 {
+					t.Errorf("untracked reads: %v", got)
+				}
+				shoot(t, tt, name)
+			})
+		}
+	}
+}
+
 // TestLanguages has the kit say its own words in each language.
 func TestLanguages(t *testing.T) {
 	for tag, send := range map[string]string{"en": "Send", "zh-Hans": "发送", "zh-Hant": "傳送", "ja": "送信"} {

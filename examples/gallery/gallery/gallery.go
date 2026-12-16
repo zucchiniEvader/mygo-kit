@@ -4,10 +4,10 @@ package gallery
 import (
 	"cmp"
 	"fmt"
+	"runtime"
 	"slices"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/i18n"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	kit "github.com/zucchiniEvader/mygo-kit"
@@ -24,17 +24,15 @@ type App struct {
 	Nav        *kit.Navigation
 	Page       *ui.Signal[string]
 	Appearance *ui.Signal[kit.Appearance]
-	// OpenSettings shows the settings window, where there are windows.
-	OpenSettings func()
+	Settings   *kit.SettingsWindow
 
 	ctx *ui.Context
 
 	details, answering                                                 *ui.Signal[bool]
 	said                                                               *ui.Signal[[]*says]
-	language                                                           *ui.Signal[string]
 	message, release                                                   *ui.Signal[string]
 	wifi, sync, check, check2, sheet, confirm, remove, popover, banner *ui.Signal[bool]
-	name, password, query, notes, fileID, tableID, settings            *ui.Signal[string]
+	name, password, query, notes, fileID, tableID, formatter           *ui.Signal[string]
 	volume, count                                                      *ui.Signal[float64]
 	view, quality, when                                                *ui.Signal[string]
 	clicks                                                             *ui.Signal[int]
@@ -45,12 +43,12 @@ type App struct {
 func New() *App {
 	a := &App{
 		Page: ui.NewSignal("buttons"), Appearance: ui.NewSignal(kit.Automatic),
-		said: ui.NewSignalFunc([]*says{}, nil), language: ui.NewSignal(""),
+		said:    ui.NewSignalFunc([]*says{}, nil),
 		details: ui.NewSignal(true), answering: ui.NewSignal(false), message: ui.NewSignal(""), release: ui.NewSignal("merge"),
 		wifi: ui.NewSignal(true), sync: ui.NewSignal(false), check: ui.NewSignal(true), check2: ui.NewSignal(false),
 		sheet: ui.NewSignal(false), confirm: ui.NewSignal(false), remove: ui.NewSignal(false), popover: ui.NewSignal(false), banner: ui.NewSignal(true),
 		name: ui.NewSignal(""), password: ui.NewSignal(""), query: ui.NewSignal(""), notes: ui.NewSignal(""),
-		fileID: ui.NewSignal("main.go"), tableID: ui.NewSignal("go.mod"), settings: ui.NewSignal("general"),
+		fileID: ui.NewSignal("main.go"), tableID: ui.NewSignal("go.mod"), formatter: ui.NewSignal(""),
 		volume: ui.NewSignal(0.6), count: ui.NewSignal(3.0),
 		view: ui.NewSignal("list"), quality: ui.NewSignal("high"), when: ui.NewSignal("daily"),
 		clicks: ui.NewSignal(0), order: ui.NewSignal(ui.SortOrder{Column: "Name"}),
@@ -58,6 +56,7 @@ func New() *App {
 	for i := range 8 {
 		a.say(i%2 == 0, []string{"Does it follow the end?", "It does, until you scroll away from it."}[i%2])
 	}
+	a.Settings = a.settingsWindow()
 	a.Nav = kit.NewNavigation("Components", a.Page, a.groups, a.content)
 	a.Nav.Subtitle = func(string) string { return "mygo-kit" }
 	a.Nav.Tools = []func(string){a.tools}
@@ -448,36 +447,27 @@ func (a *App) overlays() {
 	kit.Confirm(a.remove, kit.ConfirmOptions{Title: "Delete “Notes”?", Message: "You can’t undo this.", Action: "Delete", Destructive: true, OnAction: a.click})
 }
 
-// Settings is the settings window's view.
-func (a *App) Settings() {
-	kit.SetupWith(a.Appearance)
-	kit.Settings(a.settings,
-		kit.Pane{ID: "general", Label: "General", Icon: "gearshape", Content: func() {
+func (a *App) settingsWindow() *kit.SettingsWindow {
+	return &kit.SettingsWindow{Appearance: a.Appearance, Panes: []kit.Pane{
+		{ID: "general", Label: "General", Icon: "gearshape", Content: func() {
 			kit.Section("", func() {
-				kit.Row("Appearance", func() {
-					kit.Picker("Appearance", a.Appearance, kit.Option[kit.Appearance]{Value: kit.Automatic, Label: "Automatic"},
-						kit.Option[kit.Appearance]{Value: kit.Light, Label: "Light"}, kit.Option[kit.Appearance]{Value: kit.Dark, Label: "Dark"})
-				})
-				kit.Row("Language", func() {
-					all := []kit.Option[string]{{Value: "", Label: "System"}}
-					for _, tag := range mygo.App.Languages() {
-						all = append(all, kit.Option[string]{Value: tag, Label: i18n.Autonym(tag)})
-					}
-					a.language.Set(mygo.App.ChosenLocale())
-					kit.Picker("Language", a.language, all...)
-					ui.Watch(a.language.Get, func(tag, _ string) {
-						if tag != mygo.App.ChosenLocale() {
-							mygo.App.SetLocale(tag)
-						}
-					})
-				})
+				kit.Row("Appearance", func() { kit.AppearancePicker(a.Appearance) })
+				kit.Row("Language", func() { kit.LanguagePicker() })
+			})
+			kit.SectionWith(kit.SectionOptions{Title: "Editor", Footer: "Runs as a file is saved."}, func() {
 				kit.Row("Show line numbers", func() { kit.Toggle(a.check, "Show line numbers") })
+				kit.RowWith(kit.RowOptions{Title: "Formatter", Detail: func() string {
+					if p := a.formatter.Get(); p != "" {
+						return p
+					}
+					return "The one of the project"
+				}, Trailing: func() { kit.PathField("Formatter", a.formatter, kit.PathOptions{}) }})
 			})
 		}},
-		kit.Pane{ID: "network", Label: "Network", Icon: "network", Content: func() {
+		{ID: "network", Label: "Network", Icon: "network", Content: func() {
 			kit.Section("", func() { kit.Row("Wi-Fi", func() { kit.Toggle(a.wifi, "Wi-Fi") }) })
 		}},
-	)
+	}}
 }
 
 // Menu is the app's menu bar.
@@ -485,13 +475,13 @@ func (a *App) Menu() *mygo.Menu {
 	do := func(fn func()) func(*mygo.MenuItem, *mygo.Window) {
 		return func(*mygo.MenuItem, *mygo.Window) { fn() }
 	}
+	file := []*mygo.MenuItem{{Role: mygo.RoleClose}}
+	if runtime.GOOS != "darwin" {
+		file = append([]*mygo.MenuItem{a.Settings.MenuItem(), mygo.Separator()}, file...)
+	}
 	return mygo.NewMenu([]*mygo.MenuItem{
-		{Role: mygo.RoleAppMenu},
-		{Label: "File", Submenu: []*mygo.MenuItem{
-			{Label: "Settings…", Accelerator: "CmdOrCtrl+,", Click: do(func() { a.OpenSettings() })},
-			mygo.Separator(),
-			{Role: mygo.RoleClose},
-		}},
+		a.Settings.AppMenu(),
+		{Label: "File", Submenu: file},
 		{Role: mygo.RoleEditMenu},
 		{Label: "View", Submenu: []*mygo.MenuItem{
 			{Label: "Toggle Sidebar", Accelerator: "Ctrl+Cmd+S", Click: do(a.Nav.ToggleSidebar)},

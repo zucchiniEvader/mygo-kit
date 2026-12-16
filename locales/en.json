@@ -1,5 +1,13 @@
 {
   "@@locale": "en",
+  "appearance": "Appearance",
+  "@appearance": {
+    "description": "Names the choice between light and dark."
+  },
+  "automatic": "Automatic",
+  "@automatic": {
+    "description": "What the app or the system decides, among the choices of a setting."
+  },
   "back": "Back",
   "@back": {
     "description": "The button of a page that goes to the one before."
@@ -8,9 +16,17 @@
   "@cancel": {
     "description": "The button that leaves a question without doing what it asks."
   },
+  "choosePath": "Choose…",
+  "@choosePath": {
+    "description": "The item of a menu that asks for a file or a folder."
+  },
   "close": "Close",
   "@close": {
     "description": "The button that takes a banner away."
+  },
+  "dark": "Dark",
+  "@dark": {
+    "description": "The dark appearance."
   },
   "decrease": "Decrease {label}",
   "@decrease": {
@@ -32,9 +48,21 @@
   "@increase": {
     "description": "Names the button of a stepper that makes a number, which label names, bigger."
   },
+  "language": "Language",
+  "@language": {
+    "description": "Names the choice of the language the app shows."
+  },
+  "light": "Light",
+  "@light": {
+    "description": "The light appearance."
+  },
   "message": "Message",
   "@message": {
     "description": "Names the field a message is written in."
+  },
+  "openSettings": "Settings…",
+  "@openSettings": {
+    "description": "The item of the app's menu that opens the settings."
   },
   "send": "Send",
   "@send": {
@@ -55,5 +83,9 @@
   "stop": "Stop",
   "@stop": {
     "description": "The button that stops the answer to a message."
+  },
+  "systemLanguage": "System Default",
+  "@systemLanguage": {
+    "description": "The choice of a language that is the system's."
   }
 }

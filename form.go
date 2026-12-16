@@ -38,19 +38,25 @@ func (t Toolbar) Scrolls(el ui.Element) {
 }
 
 // Page scrolls what fn makes, in a column with the platform's margins.
-func Page(fn func()) ui.Element {
+func Page(fn func()) ui.Element { return page(fn, nil) }
+
+// page is Page, which tells size how high all of it is.
+func page(fn func(), size func(height float32)) ui.Element {
 	m := Current().Metrics
 	el := ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0))
 	over.Scrolls(el)
 	top := over.Height + m.Margin*0.6
 	return el.Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(top, m.Margin, m.Margin*2+over.Below, m.Margin)).Children(func() {
+		all := ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.NoShrink(true), s.Padding(top, m.Margin, m.Margin*2+over.Below, m.Margin)).Children(func() {
 			col := ui.Column().Style(s.Width(s.Fill), s.Gap(m.Margin*1.1))
 			if m.FormWidth > 0 {
 				col.Style(s.MaxWidth(m.FormWidth))
 			}
 			col.Children(fn)
 		})
+		if size != nil {
+			ui.Watch(all.Size().Get, func(v, _ ui.Size) { size(v.Height) })
+		}
 	})
 }
 
@@ -98,6 +104,8 @@ func SectionWith(o SectionOptions, rows func()) ui.Element {
 // RowOptions are what a row of a Section shows.
 type RowOptions struct {
 	Title, Subtitle string
+	// Detail says the subtitle where it changes.
+	Detail func() string
 	// Icon is an SF Symbol on a tile of IconColor, the accent's by default.
 	Icon      string
 	IconColor s.Color
@@ -128,7 +136,9 @@ func RowWith(o RowOptions) ui.Element {
 		}
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
 			ui.Text(o.Title)
-			if o.Subtitle != "" {
+			if o.Detail != nil {
+				Footnote(o.Detail)
+			} else if o.Subtitle != "" {
 				Footnote(o.Subtitle)
 			}
 		})
