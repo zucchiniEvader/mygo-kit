@@ -50,6 +50,11 @@ func Footnote[V ui.StringValue](v V) ui.Element {
 	return ui.Text(v).Style(s.FontSize(Current().Type.Footnote), s.TextColor(s.Palette.TextMuted))
 }
 
+// Code is code, or what a command printed.
+func Code[V ui.StringValue](v V) ui.Element {
+	return ui.Text(v).Style(s.Font("monospace"), s.FontSize(min(Current().Type.Callout, 14)))
+}
+
 // Caption labels a picture or a figure.
 func Caption[V ui.StringValue](v V) ui.Element {
 	return ui.Text(v).Style(s.FontSize(Current().Type.Caption), s.TextColor(s.Palette.TextMuted))

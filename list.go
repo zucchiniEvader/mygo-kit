@@ -115,6 +115,27 @@ type Item struct {
 	Trailing func()
 }
 
+// SidebarButton is a row of a sidebar that does something, in a
+// Navigation's SidebarTop. It shows as chosen while selected holds, for
+// what has no item of its own; nil is never.
+func SidebarButton(icon, label string, selected func() bool, onClick func()) ui.Element {
+	d := Current()
+	side := d.Metrics.SidebarRow * 0.28
+	return ui.ButtonBase().Label(label).OnClick(onClick).Style(
+		s.Width(s.Fill), s.Height(d.Metrics.SidebarRow), s.Padding(0, side), s.Gap(side), s.Align(s.Center), s.Justify(s.Start), s.Radius(d.Metrics.RowRadius),
+		s.Background(func() s.Color {
+			if selected != nil && selected() {
+				return d.Colors.Selected
+			}
+			return s.Transparent
+		}),
+		s.Hover(s.Background(d.Colors.FillHover)), s.Pressed(s.Background(d.Colors.FillPressed)),
+	).Children(func() {
+		Icon(icon, d.Metrics.Icon+1, s.Palette.Accent)
+		ui.Text(label).Style(s.SingleLine(true), s.MinWidth(0))
+	})
+}
+
 // Group is items under a title, which may be empty.
 type Group struct {
 	Title string

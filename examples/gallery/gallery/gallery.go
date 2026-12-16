@@ -28,6 +28,8 @@ type App struct {
 
 	ctx *ui.Context
 
+	details, answering                                                 *ui.Signal[bool]
+	message, release                                                   *ui.Signal[string]
 	wifi, sync, check, check2, sheet, confirm, remove, popover, banner *ui.Signal[bool]
 	name, password, query, notes, fileID, tableID, settings            *ui.Signal[string]
 	volume, count                                                      *ui.Signal[float64]
@@ -40,6 +42,7 @@ type App struct {
 func New() *App {
 	a := &App{
 		Page: ui.NewSignal("buttons"), Appearance: ui.NewSignal(kit.Automatic),
+		details: ui.NewSignal(true), answering: ui.NewSignal(false), message: ui.NewSignal(""), release: ui.NewSignal("merge"),
 		wifi: ui.NewSignal(true), sync: ui.NewSignal(false), check: ui.NewSignal(true), check2: ui.NewSignal(false),
 		sheet: ui.NewSignal(false), confirm: ui.NewSignal(false), remove: ui.NewSignal(false), popover: ui.NewSignal(false), banner: ui.NewSignal(true),
 		name: ui.NewSignal(""), password: ui.NewSignal(""), query: ui.NewSignal(""), notes: ui.NewSignal(""),
@@ -52,7 +55,21 @@ func New() *App {
 	a.Nav.Subtitle = func(string) string { return "mygo-kit" }
 	a.Nav.Tools = []func(string){a.tools}
 	a.Nav.Inspector = a.inspector
+	a.Nav.SidebarTop = func() {
+		kit.SidebarButton("arrow.right.circle", "Next Component", nil, a.next)
+	}
 	return a
+}
+
+// next opens the component after the one shown.
+func (a *App) next() {
+	var ids []string
+	for _, g := range a.groups() {
+		for _, it := range g.Items {
+			ids = append(ids, it.ID)
+		}
+	}
+	a.Nav.Open(ids[(slices.Index(ids, a.Page.Peek())+1)%len(ids)])
 }
 
 func (a *App) groups() []kit.Group {
@@ -152,6 +169,7 @@ func (a *App) buttons() {
 			ui.Row().Style(wrap).Children(func() {
 				kit.IconButton("square.and.arrow.up", "Share", a.click)
 				kit.IconButton("heart", "Like", a.click)
+				kit.RoundButton("arrow.up", "Upload", a.click)
 				kit.MenuButton("Add", func(m *ui.Menu) {
 					m.Item("File").OnClick(a.click)
 					m.Item("Folder").OnClick(a.click)
@@ -176,6 +194,26 @@ func (a *App) inputs() {
 	})
 	kit.SectionWith(kit.SectionOptions{Title: "Notes", Footer: "Grows from three lines to eight."}, func() {
 		padded(func() { kit.TextArea(a.notes, "What happened?", 3, 8) })
+	})
+	kit.Composer(a.message, kit.ComposerOptions{
+		Placeholder: func() string { return "Write a message…" },
+		OnSend: func() {
+			a.message.Set("")
+			a.answering.Set(true)
+		},
+		Busy: a.answering.Get, OnStop: func() { a.answering.Set(false) },
+		Tools: func() {
+			say := func() string {
+				i := slices.IndexFunc(qualities, func(q kit.Option[string]) bool { return q.Value == a.quality.Get() })
+				return qualities[i].Label
+			}
+			kit.MenuButtonWith(say, kit.ButtonOptions{Kind: kit.Plain}, func(m *ui.Menu) {
+				for _, q := range qualities {
+					m.Item(q.Label).Checked(q.Value == a.quality.Peek()).OnClick(func() { a.quality.Set(q.Value) })
+				}
+			})
+		},
+		Tray: func() { kit.Footnote("Goes to everyone in the project.").Style(s.Padding(2, 10)) },
 	})
 	kit.Section("Numbers", func() {
 		kit.Row("Copies", func() {
@@ -208,6 +246,19 @@ func (a *App) selection() {
 		kit.CustomRow(func() {
 			kit.Radios("Back Up", a.when, kit.Option[string]{Value: "hourly", Label: "Every hour"}, kit.Option[string]{Value: "daily", Label: "Every day"}, kit.Option[string]{Value: "never", Label: "Never"}).
 				Style(s.Width(s.Fill))
+		})
+	})
+	kit.Section("Rows to Choose", func() {
+		kit.CustomRow(func() {
+			kit.Choices("Release", a.release,
+				kit.Choice[string]{Value: "merge", Label: "As soon as a change is merged, with notes made from its description", Note: "Recommended"},
+				kit.Choice[string]{Value: "ask", Label: "After someone has looked at it"})
+		})
+		kit.CustomRow(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+				kit.CheckRow(a.check, "macOS", "")
+				kit.CheckRow(a.check2, "iOS", "Beta")
+			})
 		})
 	})
 }
@@ -291,6 +342,16 @@ func (a *App) display() {
 				kit.Badge("Passed", s.Palette.Success)
 				kit.Badge("Failed", s.Palette.Danger)
 			})
+		})
+	})
+	kit.Section("Code", func() {
+		kit.Row("Tests", func() {
+			kit.Dot(s.Palette.Success)
+			kit.Secondary("Passed")
+		})
+		kit.CustomRow(func() { kit.CodeBox("Command", "go vet ./...\ngo test -race ./...") })
+		kit.CustomRow(func() {
+			kit.Disclosure("Details", a.details, func() { kit.Footnote("Shows while it is open.") })
 		})
 	})
 	kit.Card(func() {

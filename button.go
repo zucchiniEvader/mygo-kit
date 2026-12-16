@@ -1,6 +1,9 @@
 package kit
 
 import (
+	"math"
+	"strings"
+
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -93,6 +96,21 @@ func iconButton(icon, label string, size, glyph float32, weight Weight, ink s.Co
 		s.Width(size), s.Height(size), s.Radius(min(d.Metrics.ControlRadius, size/2)), s.NoShrink(true),
 		s.Hover(s.Background(d.Colors.FillHover)), s.Pressed(s.Background(d.Colors.FillPressed)),
 	).Children(func() { Icon(icon, glyph, ink, weight) })
+}
+
+// RoundButton is a button of a symbol alone that stands out, as the one
+// that sends a message. label names it as an IconButton's does.
+func RoundButton(icon, label string, onClick func()) ui.Element {
+	d := Current()
+	size, glyph := d.Metrics.Control, d.Metrics.Icon*0.87
+	if strings.HasSuffix(icon, ".fill") {
+		glyph *= 0.85 // solid, it weighs more than strokes do
+	}
+	return ui.ButtonBase().Label(label).Tooltip(label).OnClick(onClick).Style(
+		s.Width(size), s.Height(size), s.Radius(size/2), s.NoShrink(true),
+		s.Background(s.Palette.Accent), s.Hover(s.Background(s.Palette.AccentHover)), s.Pressed(s.Background(s.Palette.AccentPressed)),
+		s.Disabled(s.Background(gray(0.5))),
+	).Children(func() { Icon(icon, float32(math.Round(float64(glyph))), s.Palette.AccentText, Bold) })
 }
 
 // tick is the light tap phones give as a control changes.

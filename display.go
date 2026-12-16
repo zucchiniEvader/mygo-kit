@@ -1,6 +1,7 @@
 package kit
 
 import (
+	"math"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -25,6 +26,50 @@ func Badge[V ui.StringValue](v V, color s.Color) ui.Element {
 	h := d.Type.Footnote * 1.65
 	return ui.Text(v).Style(s.FontSize(d.Type.Footnote), s.FontWeight(s.Semibold), s.TextColor(ink), s.SingleLine(true),
 		s.Padding(d.Type.Footnote*0.2, h*0.42), s.Radius(h/2), s.Background(bg), s.NoShrink(true))
+}
+
+// Dot is a state as a color, beside what says it in words.
+func Dot[C s.Color | func() s.Color](color C) ui.Element {
+	size := float32(math.Round(float64(Current().Metrics.Icon * 0.47)))
+	el := ui.Box().Style(s.Width(size), s.Height(size), s.Radius(size/2), s.NoShrink(true)).AccessHidden(true)
+	switch c := any(color).(type) {
+	case s.Color:
+		el.Style(s.Background(c))
+	case func() s.Color:
+		el.Style(s.Background(c))
+	}
+	return el
+}
+
+// CodeBox shows code, or what a command printed. It grows to 180 DIPs and
+// scrolls from there; give it another MaxHeight for more.
+func CodeBox[V ui.StringValue](label string, v V) ui.Element {
+	return ui.ScrollView().Label(label).Style(s.Width(s.Fill), s.MaxHeight(180), s.Padding(8, 10), s.Radius(8), s.Background(Current().Colors.Fill)).
+		Children(func() { Code(v).Selectable() })
+}
+
+// Disclosure shows what fn makes while open, below a line that opens and
+// closes it.
+func Disclosure(label string, open *ui.Signal[bool], fn func()) ui.Element {
+	d := Current()
+	if !d.Touch {
+		return ui.Collapsible(label, open, fn)
+	}
+	return ui.Column().Style(s.Width(s.Fill), s.NoShrink(true)).Children(func() {
+		parts := ui.CollapsibleBase(open)
+		parts.Trigger.Label(label).Style(s.Width(s.Fill), s.MinHeight(d.Metrics.SidebarRow), s.Align(s.Center), s.Gap(8), s.Pressed(s.Opacity(0.5))).Children(func() {
+			ui.Text(label).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+			ui.Show(open, func() {
+				Icon("chevron.down", d.Metrics.Icon*0.7, s.Palette.Accent, Semibold)
+			}, func() {
+				Icon("chevron.right", d.Metrics.Icon*0.7, s.Palette.Accent, Semibold)
+			})
+		})
+		parts.Panel(func(panel ui.Element) {
+			panel.Style(s.Width(s.Fill), s.Gap(8), s.Padding(4, 0, 8))
+			fn()
+		})
+	})
 }
 
 // Progress is how much of something is done, from 0 to 1; a negative value

@@ -77,6 +77,47 @@ func Radios[T comparable](label string, value *ui.Signal[T], options ...Option[T
 	}).Label(label)
 }
 
+// Choice is a row of Choices.
+type Choice[T comparable] struct {
+	Value T
+	Label string
+	// Note is a word or two at the end of the row, as Recommended.
+	Note string
+}
+
+// Choices are Radios whose options are rows, for those of more than a word
+// or two: what one says wraps, and a press anywhere on it chooses it.
+func Choices[T comparable](label string, value *ui.Signal[T], choices ...Choice[T]) ui.Element {
+	return ui.RadioGroup(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+			for _, c := range choices {
+				choiceRow(ui.RadioBase(value, c.Value), "largecircle.fill.circle", "circle",
+					func() bool { return value.Get() == c.Value }, c.Label, c.Note)
+			}
+		})
+	}).Label(label).Style(s.Width(s.Fill))
+}
+
+// CheckRow is a Checkbox that is a row as those of Choices, for a choice of
+// any number. note may be empty.
+func CheckRow(on *ui.Signal[bool], label, note string) ui.Element {
+	return choiceRow(ui.CheckboxBase(on), "checkmark.square.fill", "square", on.Get, label, note)
+}
+
+func choiceRow(row ui.Element, on, off string, chosen func() bool, label, note string) ui.Element {
+	d := Current()
+	return row.Label(label).Style(
+		s.Width(s.Fill), s.MinHeight(d.Metrics.SidebarRow), s.Align(s.Center), s.Gap(10), s.Padding(8, 10), s.Radius(d.Metrics.RowRadius+1),
+		s.Background(d.Colors.Card), s.Hover(s.Background(d.Colors.Fill)), s.Checked(s.Background(d.Colors.Selected)),
+	).Children(func() {
+		ui.Show(chosen, func() { Icon(on, d.Metrics.Icon, s.Palette.Accent) }, func() { Icon(off, d.Metrics.Icon, s.Palette.TextMuted) })
+		ui.Text(label).Style(s.Grow(1), s.MinWidth(0))
+		if note != "" {
+			ui.Text(note).Style(s.FontSize(d.Type.Callout), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.NoShrink(true))
+		}
+	})
+}
+
 // Slider sets a value between lo and hi where its place matters more than
 // its number.
 func Slider(value *ui.Signal[float64], lo, hi float64, label string) ui.Element {

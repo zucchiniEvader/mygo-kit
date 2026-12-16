@@ -101,6 +101,110 @@ func TestChoices(t *testing.T) {
 	})
 }
 
+func TestChoiceRows(t *testing.T) {
+	each(t, func(t *testing.T) {
+		one, a, b := ui.NewSignal(""), ui.NewSignal(false), ui.NewSignal(true)
+		tt := show(t, 400, 500, func() {
+			Choices("When", one, Choice[string]{"now", "Now", "Recommended"}, Choice[string]{"later", "Later", ""})
+			CheckRow(a, "Mac", "")
+			CheckRow(b, "Phone", "Beta")
+		})
+		if !tt.HasText("Recommended") || !tt.HasText("Beta") {
+			t.Error("the notes do not show")
+		}
+		click(t, tt, "Now")
+		click(t, tt, "Later")
+		click(t, tt, "Mac")
+		click(t, tt, "Phone")
+		if one.Peek() != "later" || !a.Peek() || b.Peek() {
+			t.Errorf("one %q, a %v, b %v", one.Peek(), a.Peek(), b.Peek())
+		}
+		if !tt.Checked("Later") || tt.Checked("Now") || !tt.Checked("Mac") || tt.Checked("Phone") {
+			t.Error("the rows do not say what is chosen")
+		}
+		// A long one wraps rather than leaving the window.
+		if r, ok := tt.Find("Later"); !ok || r.W > 400 {
+			t.Errorf("row %v, %v", r, ok)
+		}
+	})
+}
+
+func TestComposer(t *testing.T) {
+	each(t, func(t *testing.T) {
+		text, busy, fresh := ui.NewSignal(""), ui.NewSignal(false), ui.NewSignal(true)
+		sent, stopped := 0, 0
+		tt := show(t, 500, 400, func() {
+			Composer(text, ComposerOptions{
+				Placeholder: func() string { return "Say something" },
+				OnSend:      func() { sent++; text.Set(""); busy.Set(true); fresh.Set(false) },
+				Busy:        busy.Get, OnStop: func() { stopped++; busy.Set(false) },
+				Tools: func() { Footnote("Model") },
+				Tray:  func() { Footnote("Project") }, InTray: fresh.Get,
+			}).Focus()
+		})
+		if !tt.HasText("Project") || !tt.HasText("Model") || !tt.Focused("Message") {
+			t.Error("the tray, the tools or the focus is missing")
+		}
+		tt.Type("  ")
+		_ = tt.Click("Send")
+		if sent != 0 {
+			t.Error("a blank message was sent")
+		}
+		if err := tt.Focus("Message"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Type("Hi")
+		click(t, tt, "Send")
+		if _, ok := tt.Find("Send"); ok || sent != 1 || tt.HasText("Project") {
+			t.Errorf("sent %d, Send shows %v, tray shows %v", sent, ok, tt.HasText("Project"))
+		}
+		// Nothing is sent before the answer is there.
+		if err := tt.Focus("Message"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Type("More")
+		tt.Key(ui.Cmd, ui.KeyEnter)
+		if sent != 1 || text.Peek() != "More" {
+			t.Errorf("sent %d with %q left", sent, text.Peek())
+		}
+		click(t, tt, "Stop")
+		if err := tt.Focus("Message"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(ui.Cmd, ui.KeyEnter)
+		if stopped != 1 || sent != 2 {
+			t.Errorf("stopped %d, sent %d", stopped, sent)
+		}
+		if got := tt.Untracked(); len(got) > 0 {
+			t.Errorf("untracked reads: %v", got)
+		}
+	})
+}
+
+func TestDisclosure(t *testing.T) {
+	each(t, func(t *testing.T) {
+		open, chosen, n := ui.NewSignal(false), ui.NewSignal(false), 0
+		tt := show(t, 400, 400, func() {
+			SidebarButton("plus", "New", chosen.Get, func() { n++ })
+			Disclosure("Details", open, func() { CodeBox("Command", "go vet") })
+		})
+		if tt.HasText("go vet") {
+			t.Error("it starts open")
+		}
+		click(t, tt, "Details")
+		if !open.Peek() || !tt.HasText("go vet") {
+			t.Error("it does not open")
+		}
+		click(t, tt, "Details")
+		if open.Peek() || tt.HasText("go vet") {
+			t.Error("it does not close")
+		}
+		if click(t, tt, "New"); n != 1 {
+			t.Errorf("%d clicks", n)
+		}
+	})
+}
+
 func TestStepperStops(t *testing.T) {
 	Use(Lookup("ios"))
 	t.Cleanup(func() { Use(nil) })
