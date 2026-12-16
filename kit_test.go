@@ -88,9 +88,7 @@ func TestChoices(t *testing.T) {
 		click(t, tt, "Seg B")
 		click(t, tt, "Radio B")
 		click(t, tt, "Quality: Pick A")
-		if err := tt.ChooseMenuItem("Pick B"); err != nil {
-			t.Fatal(err)
-		}
+		choose(t, tt, "Pick B")
 		if !on.Peek() || !check.Peek() || seg.Peek() != "b" || pick.Peek() != "b" || radio.Peek() != "b" {
 			t.Errorf("on %v, check %v, seg %s, pick %s, radio %s", on.Peek(), check.Peek(), seg.Peek(), pick.Peek(), radio.Peek())
 		}
@@ -99,6 +97,168 @@ func TestChoices(t *testing.T) {
 		tt.Frame()
 		if !tt.Checked("Seg A") {
 			t.Error("Segments did not follow its value")
+		}
+	})
+}
+
+// choose picks an item of the menu showing: the system's, or the one drawn
+// on iOS.
+func choose(t *testing.T, tt *ui.Tester, item string) {
+	t.Helper()
+	if Current().Touch {
+		tt.Advance(time.Second)
+		click(t, tt, item)
+		tt.Advance(time.Second)
+		return
+	}
+	if err := tt.ChooseMenuItem(item); err != nil {
+		t.Fatalf("%v in %q", err, tt.Menu())
+	}
+	tt.Frame()
+}
+
+// A menu of iOS opens with nothing highlighted, grays what a finger is on, and
+// closes by its button.
+func TestTouchMenu(t *testing.T) {
+	was := Current()
+	t.Cleanup(func() { Use(was) })
+	Use(Lookup("ios"))
+	did := ""
+	tt := show(t, 390, 500, func() {
+		MenuButton("More", func(m *ui.Menu) {
+			m.Item("Rename").OnClick(func() { did = "rename" })
+			m.Item("Delete").Danger().OnClick(func() { did = "delete" })
+		})
+	})
+	// back is the color of an item's row, right of its text.
+	back := func(item string) s.Color {
+		r, ok := tt.Find(item)
+		if !ok {
+			t.Fatalf("no %q", item)
+		}
+		c := tt.Image().RGBAAt(180, int(r.Y+r.H/2))
+		return s.RGB(c.R, c.G, c.B)
+	}
+	open := func() {
+		t.Helper()
+		click(t, tt, "More")
+		tt.Advance(time.Second)
+	}
+	open()
+	tt.MoveTo(ui.Point{X: 380, Y: 490})
+	tt.Advance(time.Second)
+	plain := back("Rename")
+	if plain != back("Delete") {
+		t.Errorf("opens with a row highlighted: %v and %v", plain, back("Delete"))
+	}
+	for _, item := range []string{"Rename", "Delete"} {
+		r, _ := tt.Find(item)
+		tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+		tt.Advance(time.Second)
+		c := back(item)
+		if c == plain || c.R != c.G || int(c.B)-int(c.R) > 4 {
+			t.Errorf("%s under a finger is %v, want a gray other than %v", item, c, plain)
+		}
+	}
+	open()
+	if tt.HasText("Rename") {
+		t.Error("its button does not close it")
+	}
+	open()
+	click(t, tt, "Delete")
+	tt.Advance(time.Second)
+	if did != "delete" || tt.HasText("Rename") {
+		t.Errorf("did %q", did)
+	}
+}
+
+// The menu of a row opens on a tablet too, and a tap on the row closes it.
+func TestTouchContextMenu(t *testing.T) {
+	was := Current()
+	t.Cleanup(func() { Use(was) })
+	Use(Lookup("ios"))
+	did := ""
+	tt := show(t, 834, 900, func() {
+		SourceList("Items", ui.NewSignal(""), func() []Group {
+			return []Group{{Items: []Item{{ID: "one", Label: "one", Menu: func(m *ui.Menu) {
+				m.Item("Rename").OnClick(func() { did = "rename" })
+			}}}}}
+		})
+	})
+	for _, end := range []string{"one", "Rename"} {
+		if err := tt.RightClick("one"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Advance(time.Second)
+		if !tt.HasText("Rename") {
+			t.Fatal("no menu")
+		}
+		click(t, tt, end)
+		tt.Advance(time.Second)
+		if tt.HasText("Rename") {
+			t.Errorf("a click on %q leaves the menu", end)
+		}
+	}
+	if did != "rename" {
+		t.Error("its item does nothing")
+	}
+}
+
+// A sheet comes from the bottom of a phone, and is a card in the middle of a
+// tablet.
+func TestTouchSheet(t *testing.T) {
+	was := Current()
+	t.Cleanup(func() { Use(was) })
+	Use(Lookup("ios"))
+	for _, w := range []float32{390, 834} {
+		open := ui.NewSignal(false)
+		tt := show(t, w, 1000, func() {
+			Sheet(open, SheetOptions{Title: "New Note"}, func() { Body("Inside") })
+		})
+		open.Set(true)
+		tt.Advance(time.Second)
+		r, ok := tt.Find("New Note")
+		if !ok {
+			t.Fatalf("%v wide: no sheet", w)
+		}
+		if tablet := w > 600; tablet != (r.X > 100) {
+			t.Errorf("%v wide: the sheet's title is at %v", w, r)
+		}
+		click(t, tt, "Done")
+		tt.Advance(time.Second)
+		if open.Peek() || tt.HasText("Inside") {
+			t.Errorf("%v wide: the sheet stays", w)
+		}
+	}
+}
+
+func TestSegmentsFollowPointer(t *testing.T) {
+	each(t, func(t *testing.T) {
+		at := ui.NewSignal("a")
+		tt := show(t, 400, 100, func() {
+			Segments("Mode", at, Option[string]{"a", "First"}, Option[string]{"b", "Second"}, Option[string]{"c", "Third"})
+		})
+		tt.Advance(time.Second)
+		mid := func(name string) ui.Point {
+			r, ok := tt.Find(name)
+			if !ok {
+				t.Fatalf("no %q", name)
+			}
+			return ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
+		}
+		p := mid("First")
+		tt.Press(p, 0)
+		for _, name := range []string{"Second", "Third"} {
+			p = mid(name)
+			tt.MoveTo(p)
+		}
+		if at.Peek() != "c" {
+			t.Errorf("dragged to the third, chose %q", at.Peek())
+		}
+		tt.Release(p)
+		tt.MoveTo(mid("First"))
+		if at.Peek() != "c" {
+			t.Errorf("a pointer not pressed chose %q", at.Peek())
 		}
 	})
 }
@@ -281,7 +441,7 @@ func TestSelectionColor(t *testing.T) {
 				// Right of its text, inside the row.
 				p := ui.Point{X: 200, Y: r.Y + r.H/2}
 				m := tt.Image()
-				if got := near(m, p, s.Hex("#007aff")); got != accent {
+				if got := near(m, p, s.Hex("#0088ff")); got != accent {
 					t.Errorf("%s: accent %v, want %v (color %v)", when, got, accent, m.RGBAAt(int(p.X), int(p.Y)))
 				}
 				// 0.2 of the gray 127 over white.
@@ -487,10 +647,7 @@ func TestPickers(t *testing.T) {
 		pick := func(button, item string) {
 			t.Helper()
 			click(t, tt, button)
-			if err := tt.ChooseMenuItem(item); err != nil {
-				t.Fatalf("%v in %q", err, tt.Menu())
-			}
-			tt.Frame()
+			choose(t, tt, item)
 		}
 		pick("Appearance: Automatic", "Dark")
 		if look.Peek() != Dark {
@@ -886,8 +1043,9 @@ func TestSearch(t *testing.T) {
 		} else if err := tt.RightClick("Sent"); err != nil {
 			t.Fatal(err)
 		}
-		if err := tt.ChooseMenuItem("Rename…"); err != nil || did != "rename" {
-			t.Fatalf("the row's menu: %v, did %q", err, did)
+		choose(t, tt, "Rename…")
+		if did != "rename" {
+			t.Fatalf("the row's menu did %q", did)
 		}
 
 		if !touch {

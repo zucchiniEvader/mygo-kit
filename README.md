@@ -38,7 +38,7 @@ On macOS give the window `TitleBarStyle: mygo.TitleBarHiddenInset` and
 | | |
 |---|---|
 | Window | `Navigation` (sidebar with a search, toolbar, inspector), `SettingsWindow` (as high as its pane, with the app's menu), `Settings`, `ToolGroup`, `OnGlass` (Liquid Glass for what floats over content) |
-| Buttons | `Button`, `ButtonWith`, `IconButton`, `SmallIconButton`, `RoundButton`, `MenuButton`, `MenuButtonWith`, `Picker`, `AppearancePicker`, `LanguagePicker`, `PathField` (a file or a folder), `Segments` |
+| Buttons | `Button`, `ButtonWith`, `IconButton`, `SmallIconButton`, `RoundButton`, `MenuButton`, `MenuButtonWith`, `WithMenu` (a menu for any element, drawn as UIKit's on iOS), `Picker`, `AppearancePicker`, `LanguagePicker`, `PathField` (a file or a folder), `Segments` |
 | Input | `TextField`, `SecureField`, `SearchField`, `TextArea`, `Stepper`, `Slider`, `Toggle`, `Checkbox`, `Radios`, `Choices` and `CheckRow` (options that are rows), `Composer` (the field of a chat) |
 | Lists | `SourceList` (its `Group`s can be folders that collapse, with buttons and a menu, and its `Item`s have menus), `Matching` (the items a search finds), `SidebarButton`, `List`, `Table`, `Tree` |
 | Overlays | `Sheet`, `Confirm`, `SheetFor` and `ConfirmFor` (about the item a signal holds), `Popover`, `Notify` |

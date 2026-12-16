@@ -349,7 +349,7 @@ func (n *Navigation) rows(g Group) {
 				it.Trailing()
 			}
 			if it.Menu != nil {
-				SmallIconButton("ellipsis", sayWith("moreFor", "label", it.Label), func() {}).Menu(it.Menu)
+				WithMenu(SmallIconButton("ellipsis", sayWith("moreFor", "label", it.Label), nil), it.Menu)
 			}
 		}})
 	}
@@ -374,9 +374,9 @@ func (n *Navigation) backBar(id string) {
 // ToolGroup holds buttons of a toolbar that go together, on glass.
 func ToolGroup(fn func()) ui.Element {
 	h := Current().Metrics.IconButton + 8
-	return OnGlass(ui.Row().Role(ui.RoleToolbar).Style(
+	return onGlass(ui.Row().Role(ui.RoleToolbar).Style(
 		s.Align(s.Center), s.Gap(2), s.Height(h), s.Padding(0, 4), s.NoShrink(true),
-	), h/2).Children(fn)
+	), h/2, Current().Touch).Children(fn)
 }
 
 // OnGlass makes el a pane of Liquid Glass with corners of a radius, for
@@ -384,9 +384,15 @@ func ToolGroup(fn func()) ui.Element {
 // Give it no background of its own, and the content room to scroll clear
 // of it.
 func OnGlass(el ui.Element, radius float32) ui.Element {
+	return onGlass(el, radius, false)
+}
+
+// onGlass is OnGlass, whose pane swells a little under a finger where it is
+// interactive, as the system's controls do.
+func onGlass(el ui.Element, radius float32, interactive bool) ui.Element {
 	return el.Style(s.Radius(radius),
 		// Glass over plain white is white: an edge and a shadow set it apart.
 		s.BorderWidth(1), s.BorderColor(s.LightDark(s.RGBA(0, 0, 0, 0.08), s.Transparent)),
 		s.Shadow(s.BoxShadow{Y: 1, Blur: 6, Color: s.RGBA(0, 0, 0, 0.07)}),
-	).Material(glass.Glass{})
+	).Material(glass.Glass{Interactive: interactive})
 }

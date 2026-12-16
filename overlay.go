@@ -72,24 +72,7 @@ func Sheet(open *ui.Signal[bool], o SheetOptions, content func()) {
 	}
 	m := d.Metrics
 	if d.Touch {
-		if len(o.Detents) == 0 {
-			o.Detents = []float32{0.5, 0.92}
-		}
-		mobile.Sheet(open, mobile.SheetOptions{Detents: o.Detents, Label: o.Title, Background: d.Colors.Raised}, func() {
-			ui.Column().Style(s.Width(s.Fill), s.Padding(4, m.Margin, m.Margin), s.Gap(m.Margin)).OnKey(returns).Children(func() {
-				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
-					title := s.Of(s.Grow(1), s.MinWidth(0))
-					if o.Cancel {
-						Button(say("cancel"), func() { open.Set(false) })
-						Headline(o.Title).Style(title, s.TextAlign(s.Center), s.SingleLine(true))
-					} else {
-						Title(o.Title).Style(title)
-					}
-					ButtonWith(o.Done, ButtonOptions{Kind: Prominent}, done).Disabled(o.notReady)
-				})
-				content()
-			})
-		})
+		touchSheet(open, o, done, returns, content)
 		return
 	}
 	if o.Width == 0 {
@@ -112,6 +95,83 @@ func Sheet(open *ui.Signal[bool], o SheetOptions, content func()) {
 		})
 	})
 }
+
+// touchSheet is the Sheet of phones and tablets: from the bottom where the
+// window is narrow, and a card in the middle where it is wide, as UIKit's
+// form sheet.
+func touchSheet(open *ui.Signal[bool], o SheetOptions, done func(), returns func(ui.KeyEvent) bool, content func()) {
+	d := Current()
+	m := d.Metrics
+	if len(o.Detents) == 0 {
+		o.Detents = []float32{0.5, 0.92}
+	}
+	if o.Width == 0 {
+		o.Width = 540
+	}
+	head := func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.NoShrink(true)).OnKey(returns).Children(func() {
+			title := s.Of(s.Grow(1), s.MinWidth(0))
+			if o.Cancel {
+				Button(say("cancel"), func() { open.Set(false) })
+				Headline(o.Title).Style(title, s.TextAlign(s.Center), s.SingleLine(true))
+			} else {
+				Title(o.Title).Style(title)
+			}
+			ButtonWith(o.Done, ButtonOptions{Kind: Prominent}, done).Disabled(o.notReady)
+		})
+	}
+	// The system draws its bar over all the window shows, a sheet too: the
+	// tallest stops below it.
+	c := ui.Current()
+	safe, size := c.SafeArea(), c.Size()
+	detents := func() []float32 {
+		most := float32(0.92)
+		if h := size.Get().Height; h > 0 {
+			most = min(most, 1-(safe.Get().Top+6)/h)
+		}
+		var out []float32
+		for _, at := range o.Detents {
+			if at = min(at, most); len(out) == 0 || at != out[len(out)-1] {
+				out = append(out, at)
+			}
+		}
+		return out
+	}
+	ui.Show(Compact, func() {
+		// mobile.Sheet's own corners are those of iOS 18: the face is the
+		// kit's, on a panel without one.
+		mobile.Sheet(open, mobile.SheetOptions{DetentsFunc: detents, Label: o.Title, Background: s.Transparent, NoGrabber: true}, func() {
+			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Height(s.Percent(220)),
+				s.Background(d.Colors.Raised), s.Radius(sheetRadius))
+			ui.Box().Style(s.Width(36), s.Height(5), s.Radius(2.5), s.Background(s.Palette.TextMuted.Alpha(0.35)),
+				s.AlignSelf(s.Center), s.NoShrink(true), s.Margin(6, 0, 7))
+			ui.Column().Style(s.Width(s.Fill), s.Padding(4, m.Margin, m.Margin), s.Gap(m.Margin)).OnKey(returns).Children(func() {
+				head()
+				content()
+			})
+		})
+	}, func() {
+		ui.DialogBase(open, func(backdrop, panel ui.Element) {
+			backdrop.Style(scrim, s.Padding(24), ui.Animate(appear), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)))
+			panel.Label(o.Title).Style(
+				s.Background(d.Colors.Raised), s.Radius(sheetRadius), s.Overflow(s.Clip),
+				s.Shadow(s.BoxShadow{Y: 15, Blur: 75, Color: s.RGBA(0, 0, 0, 0.18)}),
+				s.Width(o.Width), s.MaxWidth(s.Percent(100)), s.MinHeight(min(o.Width, 320)), s.MaxHeight(s.Percent(100)),
+				ui.Animate(rise), s.Enter(s.Opacity(0), s.Y(60)), s.Exit(s.Opacity(0), s.Y(60)),
+			)
+			panel.OnKey(returns)
+			ui.Column().Style(s.Width(s.Fill), s.Padding(m.Margin, m.Margin*1.25, 0), s.NoShrink(true)).Children(head)
+			ui.ScrollView().Style(s.Width(s.Fill), s.MinHeight(0)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(m.Margin, m.Margin*1.25, m.Margin*1.5), s.Gap(m.Margin)).Children(content)
+			})
+		})
+	})
+}
+
+// sheetRadius is the corner of iOS 27's sheets.
+const sheetRadius = 34
+
+var rise = &ui.Transition{Animation: ui.Animation{Spring: ui.SpringOptions{Duration: 420 * time.Millisecond}}, Opacity: true, Pose: true}
 
 // SheetFor is a Sheet about what item holds, as the note to rename: it shows
 // while that is not the zero value, which item is again once it closes. The
@@ -181,16 +241,16 @@ func Confirm(open *ui.Signal[bool], o ConfirmOptions) {
 	if o.Cancel == "" {
 		o.Cancel = say("cancel")
 	}
-	w, pad := float32(280), float32(16)
 	if d.Touch {
-		w, pad = 300, 20
+		alert(open, o)
+		return
 	}
 	ui.DialogBase(open, func(backdrop, panel ui.Element) {
 		backdrop.Style(scrim, s.Padding(24), ui.Animate(appear), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)))
 		// A press outside chooses nothing: the question stays, with Return's
 		// button.
 		backdrop.KeepFocus().OnClick(func() {})
-		panel.Role(ui.RoleAlertDialog).Label(o.Title).Style(raised(d.Metrics.CardRadius+8), s.Width(w), s.MaxWidth(s.Percent(100)), s.Padding(pad), s.Gap(6),
+		panel.Role(ui.RoleAlertDialog).Label(o.Title).Style(raised(d.Metrics.CardRadius+8), s.Width(280), s.MaxWidth(s.Percent(100)), s.Padding(16), s.Gap(6),
 			ui.Animate(appear), s.Enter(s.Opacity(0), s.Scale(1.06)), s.Exit(s.Opacity(0)))
 		Headline(o.Title)
 		if o.Message != "" {
@@ -217,6 +277,47 @@ func Confirm(open *ui.Signal[bool], o ConfirmOptions) {
 		})
 	})
 }
+
+// alert is the Confirm of iOS 27: on glass, its text at the start, over two
+// capsules 48 high.
+func alert(open *ui.Signal[bool], o ConfirmOptions) {
+	const high, pad = 48, 14
+	ui.DialogBase(open, func(backdrop, panel ui.Element) {
+		backdrop.Style(scrim, s.Padding(24), ui.Animate(appear), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)))
+		backdrop.KeepFocus().OnClick(func() {}) // chooses nothing, as on a desktop
+		onGlass(panel, high/2+pad, false).Role(ui.RoleAlertDialog).Label(o.Title).Style(
+			s.Width(300), s.MaxWidth(s.Percent(100)), s.Padding(pad),
+			ui.Animate(pop), s.Enter(s.Opacity(0), s.Scale(1.15)), s.Exit(s.Opacity(0)),
+		)
+		ui.Column().Style(s.Width(s.Fill), s.Padding(8, 8, 24), s.Gap(10)).Children(func() {
+			Headline(o.Title)
+			if o.Message != "" {
+				Body(o.Message)
+			}
+		})
+		kind := Prominent
+		if o.Destructive {
+			kind = Destructive
+		}
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			face := s.Of(s.Grow(1), s.Width(0), s.Height(high), s.Radius(high/2))
+			cancel := ButtonWith(o.Cancel, ButtonOptions{}, func() { open.Set(false) }).Style(face)
+			act := ButtonWith(o.Action, ButtonOptions{Kind: kind}, func() {
+				open.Set(false)
+				if o.OnAction != nil {
+					o.OnAction()
+				}
+			}).Style(face)
+			if o.Destructive {
+				cancel.AutoFocus()
+			} else {
+				act.AutoFocus()
+			}
+		})
+	})
+}
+
+var pop = &ui.Transition{Animation: ui.Animation{Spring: ui.SpringOptions{Duration: 350 * time.Millisecond}}, Opacity: true, Pose: true, ExitDuration: 160 * time.Millisecond, ExitEase: ui.EaseOut}
 
 // Popover shows more about anchor beside it while open is true. A press
 // outside it closes it.

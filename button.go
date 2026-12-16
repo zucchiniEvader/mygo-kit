@@ -120,7 +120,7 @@ func tick() {
 	}
 }
 
-// MenuButton opens the system's menu, which menu fills.
+// MenuButton opens a menu, as WithMenu does, which menu fills.
 func MenuButton[V ui.StringValue](label V, menu func(m *ui.Menu)) ui.Element {
 	return MenuButtonWith(label, ButtonOptions{}, menu)
 }
@@ -142,7 +142,7 @@ func popUp(say func() string, o ButtonOptions, ink s.Color, menu func(m *ui.Menu
 	if o.Large {
 		h = d.Metrics.ControlLarge
 	}
-	el := ui.ButtonBase().Menu(menu).Style(
+	el := WithMenu(ui.ButtonBase(), menu).Style(
 		s.Height(h), s.Padding(0, 10), s.Gap(5), s.Radius(min(d.Metrics.ControlRadius, h/2)), s.TextColor(ink),
 		s.Hover(s.Background(d.Colors.FillHover)), s.Pressed(s.Background(d.Colors.FillPressed)),
 	).Children(func() {
@@ -217,18 +217,100 @@ func Segments[T comparable](label string, value *ui.Signal[T], options ...Option
 	if d.Parts.Segments != nil {
 		return d.Parts.Segments(at, labels, label)
 	}
-	h := d.Metrics.Control
+	return slidingSegments(at, labels, label)
+}
+
+// slidingSegments is a segmented control whose thumb slides to the segment
+// chosen, and follows a finger that moves over them.
+func slidingSegments(at *ui.Signal[int], labels []string, label string) ui.Element {
+	d := Current()
+	const inset, pad = 2, 14
+	h, size := d.Metrics.Control, d.Type.Body
+	if d.Touch {
+		h, size = 32, d.Type.Footnote+1
+	}
 	r := min(d.Metrics.ControlRadius, h/2)
 	parts := ui.SegmentedBase(at)
-	parts.Group.Label(label).Style(s.Height(h), s.Padding(2), s.Radius(r), s.Background(d.Colors.Fill), s.NoShrink(true))
-	return parts.Group.Children(func() {
-		for _, l := range labels {
-			parts.Segment().Label(l).Style(
-				s.NoShrink(true), s.Height(s.Fill), s.Padding(0, 14), s.Radius(max(r-2, 0)), s.Align(s.Center), s.Justify(s.Center),
-				s.Checked(s.Background(d.Colors.Thumb), s.Shadow(s.BoxShadow{Y: 1, Blur: 3, Color: s.RGBA(0, 0, 0, 0.12)})),
-			).Children(func() {
-				ui.Text(l).Style(s.SingleLine(true), s.FontSize(min(d.Type.Body, 15)), s.FontWeight(s.Medium))
-			})
+	group := parts.Group
+	group.Label(label).Style(s.Height(h), s.Padding(inset), s.Radius(r), s.Background(d.Colors.Fill), s.NoShrink(true))
+
+	down := ui.NewSignal(false)
+	place := ui.Spring(func() float32 { return float32(at.Get()) }, slideSpring)
+	thumb := newLens(group, down, place, lens{
+		color: d.Colors.Thumb, radius: max(r-inset, 1), growX: 5, growY: 5, shadow: s.BoxShadow{Y: 2, Blur: 8, Color: s.RGBA(0, 0, 0, 0.1)},
+	})
+	segments := make([]ui.Element, len(labels))
+	// The segment pressed hears the pointer until it lifts, wherever it goes.
+	held := false
+	follow := func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			held = ev.Button == 0
+		case ui.PointerMove:
+			for i, seg := range segments {
+				if b := seg.LayoutBounds(); held && ev.Window.X >= b.X && ev.Window.X < b.X+b.W && i != at.Peek() {
+					at.Set(i)
+				}
+			}
+		default:
+			held = false
 		}
+		down.Set(held)
+	}
+	sizes := make([]ui.Reader[ui.Size], len(labels))
+	group.Children(func() {
+		for i, l := range labels {
+			seg := parts.Segment().Label(l)
+			segments[i] = seg.OnPointer(follow).Style(
+				s.NoShrink(true), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Radius(max(r-inset, 0)),
+			).Children(func() {
+				text := ui.Text(l).Style(s.SingleLine(true), s.NoShrink(true), s.FontSize(size), s.FontWeight(s.Medium))
+				if d.Touch {
+					text.Style(s.Dynamic(func() s.Attr {
+						if at.Get() == i {
+							return s.FontWeight(s.Semibold)
+						}
+						return s.FontWeight(s.Medium)
+					}))
+				}
+				sizes[i] = text.Size()
+			})
+			if !d.Touch {
+				seg.Style(s.Padding(0, pad))
+			}
+		}
+	})
+	if d.Touch {
+		// UIKit's are all as wide as the widest, or share the width given.
+		widest := ui.NewMemo(func() float32 {
+			w := float32(0)
+			for i, v := range sizes {
+				l := v.Get().Width
+				if i != at.Get() {
+					l *= 1.03 // as wide as it is once chosen, and bolder
+				}
+				w = max(w, l)
+			}
+			return float32(math.Ceil(float64(w))) + 2*pad
+		})
+		for _, seg := range segments {
+			seg.Style(s.MinWidth(widest.Get), s.Width(0), s.Grow(1))
+		}
+	}
+	return group.Draw(func(p *ui.Painter, r ui.Rect) {
+		if at.Peek() < 0 || len(segments) == 0 {
+			return
+		}
+		// Between two segments it is as wide as the way it has gone, and
+		// past the ends a little outside them.
+		v := place.Peek()
+		i := min(max(int(v), 0), max(len(segments)-2, 0))
+		a := segments[i].LayoutBounds()
+		b := a
+		if i+1 < len(segments) {
+			b = segments[i+1].LayoutBounds()
+		}
+		k, from := v-float32(i), group.LayoutBounds()
+		thumb.paint(p, ui.Rect{X: r.X + a.X - from.X + (b.X-a.X)*k, Y: r.Y + inset, W: a.W + (b.W-a.W)*k, H: r.H - 2*inset})
 	})
 }

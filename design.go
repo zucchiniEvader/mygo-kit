@@ -51,8 +51,8 @@ type Colors struct {
 	Fill, FillHover, FillPressed s.Color
 	// Selected is a row the pointer chose.
 	Selected s.Color
-	// SwitchOn is a switch that is on.
-	SwitchOn s.Color
+	// SwitchOn and SwitchOff are the tracks of a switch.
+	SwitchOn, SwitchOff s.Color
 	// Field is the face of a text field, FieldBorder its edge.
 	Field, FieldBorder s.Color
 	// Thumb is the raised part of a segmented control.

@@ -31,7 +31,7 @@ type App struct {
 
 	ctx *ui.Context
 
-	details, answering                                                 *ui.Signal[bool]
+	details, answering, configuring                                    *ui.Signal[bool]
 	said                                                               *ui.Signal[[]*says]
 	message, release                                                   *ui.Signal[string]
 	wifi, sync, check, check2, sheet, confirm, remove, popover, banner *ui.Signal[bool]
@@ -50,7 +50,7 @@ func New() *App {
 	a := &App{
 		Page: ui.NewSignal("buttons"), Appearance: ui.NewSignal(kit.Automatic),
 		said:    ui.NewSignalFunc([]*says{}, nil),
-		details: ui.NewSignal(true), answering: ui.NewSignal(false), message: ui.NewSignal(""), release: ui.NewSignal("merge"),
+		details: ui.NewSignal(true), answering: ui.NewSignal(false), configuring: ui.NewSignal(false), message: ui.NewSignal(""), release: ui.NewSignal("merge"),
 		wifi: ui.NewSignal(true), sync: ui.NewSignal(false), check: ui.NewSignal(true), check2: ui.NewSignal(false),
 		sheet: ui.NewSignal(false), confirm: ui.NewSignal(false), remove: ui.NewSignal(false), popover: ui.NewSignal(false), banner: ui.NewSignal(true),
 		name: ui.NewSignal(""), password: ui.NewSignal(""), query: ui.NewSignal(""), notes: ui.NewSignal(""),
@@ -73,6 +73,10 @@ func New() *App {
 	a.Nav.Search = ui.NewSignal("")
 	a.Nav.SidebarTop = func() {
 		kit.SidebarButton("arrow.right.circle", "Next Component", nil, a.next)
+		if kit.Current().Touch {
+			// A phone has no menu bar to open them from.
+			kit.SidebarButton("gearshape", "Settings", nil, func() { a.configuring.Set(true) })
+		}
 	}
 	return a
 }
@@ -277,10 +281,10 @@ func (a *App) buttons() {
 
 func (a *App) inputs() {
 	padded := func(fn func()) { kit.CustomRow(fn) }
+	kit.SearchField(a.query, "Search")
 	kit.Section("Account", func() {
 		padded(func() { kit.TextField(a.name, "Name") })
 		padded(func() { kit.SecureField(a.password, "Password") })
-		padded(func() { kit.SearchField(a.query, "Search") })
 	})
 	kit.SectionWith(kit.SectionOptions{Title: "Notes", Footer: "Grows from three lines to eight."}, func() {
 		padded(func() { kit.TextArea(a.notes, "What happened?", 3, 8) })
@@ -465,7 +469,7 @@ func (a *App) launchers() {
 			ui.Column().Style(s.Width(s.Fill)).Children(func() {
 				for _, n := range a.papers.Get() {
 					kit.Row(n.name, func() {
-						kit.SmallIconButton("ellipsis", "More for "+n.name, func() {}).Menu(func(m *ui.Menu) {
+						kit.WithMenu(kit.SmallIconButton("ellipsis", "More for "+n.name, nil), func(m *ui.Menu) {
 							m.Item("Rename…").OnClick(func() {
 								a.name.Set(n.name)
 								a.naming.Set(n)
@@ -496,6 +500,13 @@ func (a *App) launchers() {
 }
 
 func (a *App) overlays() {
+	if kit.Current().Touch {
+		kit.Sheet(a.configuring, kit.SheetOptions{Title: "Settings", Detents: []float32{0.92}}, func() {
+			for _, p := range a.Settings.Panes {
+				p.Content()
+			}
+		})
+	}
 	kit.Sheet(a.sheet, kit.SheetOptions{Title: "New Note"}, func() {
 		kit.TextField(a.name, "Name")
 		kit.Section("", func() {

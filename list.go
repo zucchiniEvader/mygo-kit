@@ -324,7 +324,7 @@ func sourceList(label string, selected *ui.Signal[string], groups func() []Group
 			}
 		})
 		if it.Menu != nil {
-			row.ContextMenu(it.Menu)
+			withContextMenu(row, it.Menu)
 		}
 		rows[it.ID] = row
 	}
@@ -355,7 +355,7 @@ func sourceList(label string, selected *ui.Signal[string], groups func() []Group
 				OnClick(func() { g.Collapsed.Set(!g.Collapsed.Peek()) })
 		}
 		if g.Menu != nil {
-			row.ContextMenu(g.Menu)
+			withContextMenu(row, g.Menu)
 		}
 		if g.Tooltip != "" {
 			row.Tooltip(g.Tooltip)

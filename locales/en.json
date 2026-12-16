@@ -32,6 +32,10 @@
   "@choosePath": {
     "description": "The item of a menu that asks for a file or a folder."
   },
+  "clear": "Clear",
+  "@clear": {
+    "description": "The button that empties a search."
+  },
   "close": "Close",
   "@close": {
     "description": "The button that takes a banner away."

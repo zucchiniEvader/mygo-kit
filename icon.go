@@ -48,6 +48,7 @@ func init() {
 		"chevron.left":                  `<path d="M10 3L5 8l5 5"/>`,
 		"chevron.up.chevron.down":       `<path d="M5 6l3-3 3 3M5 10l3 3 3-3"/>`,
 		"xmark":                         `<path d="M4 4l8 8M12 4l-8 8"/>`,
+		"xmark.circle.fill":             `<circle cx="8" cy="8" r="6.2"/><path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4"/>`,
 		"plus":                          `<path d="M8 3v10M3 8h10"/>`,
 		"minus":                         `<path d="M3 8h10"/>`,
 		"magnifyingglass":               `<circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2L13.5 13.5"/>`,

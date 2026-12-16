@@ -24,27 +24,27 @@ func gray(a float32) s.Color { return s.RGBA(127, 127, 127, a) }
 func macOS() *Design {
 	return &Design{
 		Name: "darwin",
-		Light: theme(ui.LightTheme(), "#007aff", func(t *ui.Theme) {
+		Light: theme(ui.LightTheme(), "#0088ff", func(t *ui.Theme) {
 			t.Background, t.Surface = s.Hex("#ffffff"), s.Hex("#f5f5f5")
 			t.SurfaceHover, t.SurfacePressed = s.Hex("#ececec"), s.Hex("#e0e0e0")
 			t.Border = s.RGBA(0, 0, 0, 0.1)
 			t.Text, t.TextMuted = s.RGBA(0, 0, 0, 0.85), s.RGBA(0, 0, 0, 0.5)
-			t.Danger, t.Warning, t.Success = s.Hex("#d70015"), s.Hex("#ff9500"), s.Hex("#34c759")
+			t.Danger, t.Warning, t.Success = s.Hex("#d70015"), s.Hex("#ff8d28"), s.Hex("#34c759")
 			t.InactiveAccent, t.Radius = s.Hex("#a0a0a0"), 7
 		}),
-		Dark: theme(ui.DarkTheme(), "#0a84ff", func(t *ui.Theme) {
+		Dark: theme(ui.DarkTheme(), "#0091ff", func(t *ui.Theme) {
 			t.Background, t.Surface = s.Hex("#1e1e1e"), s.Hex("#2c2c2c")
 			t.SurfaceHover, t.SurfacePressed = s.Hex("#383838"), s.Hex("#444444")
 			t.Border = s.RGBA(255, 255, 255, 0.1)
 			t.Text, t.TextMuted = s.RGBA(255, 255, 255, 0.85), s.RGBA(255, 255, 255, 0.55)
-			t.Danger, t.Warning, t.Success = s.Hex("#ff6961"), s.Hex("#ff9f0a"), s.Hex("#30d158")
+			t.Danger, t.Warning, t.Success = s.Hex("#ff6961"), s.Hex("#ff9230"), s.Hex("#30d158")
 			t.InactiveAccent, t.Radius = s.Hex("#6a6a6a"), 7
 		}),
 		Colors: Colors{
 			Grouped: s.Palette.Background, Card: gray(0.08),
 			Raised: s.LightDark(s.Hex("#ffffff"), s.Hex("#2c2c2e")),
 			Fill:   gray(0.14), FillHover: gray(0.2), FillPressed: gray(0.3),
-			Selected: gray(0.2), SwitchOn: s.Palette.Accent,
+			Selected: gray(0.2), SwitchOn: s.Palette.Accent, SwitchOff: gray(0.3),
 			Field:       s.LightDark(s.Hex("#ffffff"), s.RGBA(255, 255, 255, 0.06)),
 			FieldBorder: s.LightDark(s.RGBA(0, 0, 0, 0.14), s.RGBA(255, 255, 255, 0.14)),
 			Thumb:       s.LightDark(s.Hex("#ffffff"), s.RGBA(255, 255, 255, 0.22)),
@@ -53,32 +53,33 @@ func macOS() *Design {
 			Control: 28, ControlLarge: 36, ControlRadius: 7, Field: 28, FieldRadius: 7,
 			IconButton: 28, Icon: 15, SidebarRow: 28, FormRow: 40, RowRadius: 7, CardRadius: 12,
 			Toolbar: 52, Margin: 20, FormWidth: 640,
-			SwitchW: 38, SwitchH: 22, SwitchKnob: 18,
+			SwitchW: 54, SwitchH: 24, SwitchKnob: 32,
 			SliderTrack: 4, SliderKnobW: 24, SliderKnobH: 16,
 		},
 		Type: Type{LargeTitle: 26, Title: 17, Headline: 13, Body: 13, Callout: 12, Footnote: 11, Caption: 10},
 	}
 }
 
-// iOS is iOS 26 and later, its colors UIKit's semantic ones.
+// iOS is iOS 26 and later. Its colors are UIKit's semantic ones, and its
+// measures those of its controls, as iOS 27 has them.
 func iOS() *Design {
 	return &Design{
 		Name:  "ios",
 		Touch: true,
-		Light: theme(ui.LightTheme(), "#007aff", func(t *ui.Theme) {
+		Light: theme(ui.LightTheme(), "#0088ff", func(t *ui.Theme) {
 			t.Background, t.Surface = s.Hex("#ffffff"), s.Hex("#f2f2f7")
 			t.SurfaceHover, t.SurfacePressed = s.Hex("#e9e9ee"), s.Hex("#d1d1d6")
-			t.Border = s.RGBA(60, 60, 67, 0.2)
+			t.Border = s.RGBA(60, 60, 67, 0.12)
 			t.Text, t.TextMuted = s.Hex("#000000"), s.RGBA(60, 60, 67, 0.6)
-			t.Danger, t.Warning, t.Success = s.Hex("#ff3b30"), s.Hex("#ff9500"), s.Hex("#34c759")
+			t.Danger, t.Warning, t.Success = s.Hex("#ff383c"), s.Hex("#ff8d28"), s.Hex("#34c759")
 			t.Radius, t.FontSize = 12, 17
 		}),
-		Dark: theme(ui.DarkTheme(), "#0a84ff", func(t *ui.Theme) {
+		Dark: theme(ui.DarkTheme(), "#0091ff", func(t *ui.Theme) {
 			t.Background, t.Surface = s.Hex("#000000"), s.Hex("#1c1c1e")
 			t.SurfaceHover, t.SurfacePressed = s.Hex("#2c2c2e"), s.Hex("#3a3a3c")
-			t.Border = s.RGBA(84, 84, 88, 0.6)
+			t.Border = s.RGBA(84, 84, 88, 0.5)
 			t.Text, t.TextMuted = s.Hex("#ffffff"), s.RGBA(235, 235, 245, 0.6)
-			t.Danger, t.Warning, t.Success = s.Hex("#ff453a"), s.Hex("#ff9f0a"), s.Hex("#30d158")
+			t.Danger, t.Warning, t.Success = s.Hex("#ff4245"), s.Hex("#ff9230"), s.Hex("#30d158")
 			t.Radius, t.FontSize = 12, 17
 		}),
 		Colors: Colors{
@@ -88,15 +89,16 @@ func iOS() *Design {
 			Raised: s.LightDark(s.Hex("#f2f2f7"), s.Hex("#1c1c1e")),
 			Fill:   s.RGBA(120, 120, 128, 0.16), FillHover: s.RGBA(120, 120, 128, 0.16), FillPressed: s.RGBA(120, 120, 128, 0.32),
 			Selected: gray(0.2), SwitchOn: s.LightDark(s.Hex("#34c759"), s.Hex("#30d158")),
-			Field: s.RGBA(120, 120, 128, 0.12), FieldBorder: s.Transparent,
+			SwitchOff: s.LightDark(s.RGBA(60, 60, 67, 0.3), s.RGBA(120, 120, 128, 0.36)),
+			Field:     s.RGBA(120, 120, 128, 0.12), FieldBorder: s.Transparent,
 			Thumb: s.LightDark(s.Hex("#ffffff"), s.Hex("#636366")),
 		},
 		Metrics: Metrics{
-			Control: 36, ControlLarge: 50, ControlRadius: 25, Field: 44, FieldRadius: 14,
+			Control: 34, ControlLarge: 50, ControlRadius: 25, Field: 44, FieldRadius: 14,
 			IconButton: 44, Icon: 20, SidebarRow: 44, FormRow: 52, RowRadius: 12, CardRadius: 26,
 			Toolbar: 54, Margin: 16,
-			SwitchW: 64, SwitchH: 28, SwitchKnob: 38,
-			SliderTrack: 6, SliderKnobW: 38, SliderKnobH: 24,
+			SwitchW: 63, SwitchH: 28, SwitchKnob: 37,
+			SliderTrack: 6, SliderKnobW: 37, SliderKnobH: 24,
 		},
 		Type: Type{LargeTitle: 34, Title: 22, Headline: 17, Body: 17, Callout: 16, Footnote: 13, Caption: 12},
 	}
