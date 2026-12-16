@@ -37,7 +37,7 @@ On macOS give the window `TitleBarStyle: mygo.TitleBarHiddenInset` and
 
 | | |
 |---|---|
-| Window | `Navigation` (sidebar, toolbar, inspector), `Settings`, `ToolGroup` |
+| Window | `Navigation` (sidebar, toolbar, inspector), `Settings`, `ToolGroup`, `OnGlass` (Liquid Glass for what floats over content) |
 | Buttons | `Button`, `ButtonWith`, `IconButton`, `SmallIconButton`, `MenuButton`, `MenuButtonWith`, `Picker`, `Segments` |
 | Input | `TextField`, `SecureField`, `SearchField`, `TextArea`, `Stepper`, `Slider`, `Toggle`, `Checkbox`, `Radios` |
 | Lists | `SourceList` (its `Group`s can be folders that collapse, with buttons and a menu), `List`, `Table`, `Tree` |

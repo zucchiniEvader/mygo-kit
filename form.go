@@ -11,7 +11,8 @@ import (
 type Toolbar struct {
 	// Height is the room the toolbar takes, 0 where none is over the content.
 	Height float32
-	at     *ui.Signal[*ui.ScrollState]
+	// under says content is scrolled under it.
+	under *ui.Signal[bool]
 }
 
 // over is the toolbar of the content Navigation is making.
@@ -24,23 +25,13 @@ func ToolbarOver() Toolbar { return over }
 // Scrolls has the toolbar frost what is under it once el, a ScrollView or a
 // List, is scrolled, and el's scroll bar start below it.
 func (t Toolbar) Scrolls(el ui.Element) {
-	if t.at == nil {
+	if t.under == nil {
 		return
 	}
 	at := ui.NewScrollState()
 	el.ScrollbarInsets(s.Pad(t.Height, 0, 0, 0)).TrackScroll(at)
-	t.at.Set(at)
-	ui.OnCleanup(func() {
-		if t.at.Peek() == at {
-			t.at.Set(nil)
-		}
-	})
-}
-
-// scrolled reports, tracked, whether content is under the toolbar.
-func (t Toolbar) scrolled() bool {
-	at := t.at.Get()
-	return at != nil && at.Y() > 1
+	ui.Watch(func() bool { return at.Y() > 1 }, func(under, _ bool) { t.under.Set(under) })
+	ui.OnCleanup(func() { t.under.Set(false) })
 }
 
 // Page scrolls what fn makes, in a column with the platform's margins.

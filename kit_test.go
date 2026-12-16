@@ -505,8 +505,8 @@ func TestSteadyNavigation(t *testing.T) {
 	if !tt.HasText("busy") {
 		t.Error("the item's trailing part is missing")
 	}
-	if bar.Height != Current().Metrics.Toolbar || bar.scrolled() {
-		t.Errorf("toolbar of %v, scrolled %v", bar.Height, bar.scrolled())
+	if bar.Height != Current().Metrics.Toolbar || bar.under.Get() {
+		t.Errorf("toolbar of %v, scrolled %v", bar.Height, bar.under.Get())
 	}
 
 	if err := tt.Focus("Message"); err != nil {
@@ -533,12 +533,12 @@ func TestSteadyNavigation(t *testing.T) {
 
 	list.ScrollTo(0, 400)
 	tt.Advance(time.Second)
-	if !bar.scrolled() {
+	if !bar.under.Get() {
 		t.Error("the toolbar does not know of what is under it")
 	}
 	empty.Set(true)
 	tt.Advance(time.Second)
-	if bar.scrolled() {
+	if bar.under.Get() {
 		t.Error("the toolbar frosts a list that went")
 	}
 	if !tt.HasText("No Chats") {

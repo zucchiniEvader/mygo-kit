@@ -171,13 +171,13 @@ func (n *Navigation) main() {
 // page makes the content and the toolbar of the item id names.
 func (n *Navigation) page(id func() string) {
 	d := Current()
-	outer, bar := over, Toolbar{Height: d.Metrics.Toolbar, at: ui.NewSignal[*ui.ScrollState](nil)}
+	outer, bar := over, Toolbar{Height: d.Metrics.Toolbar, under: ui.NewSignal(false)}
 	over = bar
 	ui.Column().Style(fill).Children(func() { n.Content(ui.Untrack(id)) })
 	over = outer
 
 	top := s.Of(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Height(bar.Height))
-	ui.Show(bar.scrolled, func() { ui.Box().Style(top).Material(glass.ScrollEdge{Hard: true}) }, nil)
+	ui.Show(bar.under, func() { ui.Box().Style(top).Material(glass.ScrollEdge{Hard: true}) }, nil)
 	title := ui.Current().TitleBar()
 	ui.Row().DragWindow().Style(top, s.Align(s.Center), s.Gap(10), s.Padding(func() s.Edges {
 		left := d.Metrics.Margin
@@ -305,12 +305,21 @@ func (n *Navigation) backBar(id string) {
 // ToolGroup holds buttons of a toolbar that go together, on glass.
 func ToolGroup(fn func()) ui.Element {
 	h := Current().Metrics.IconButton + 8
-	return ui.Row().Role(ui.RoleToolbar).Style(
-		s.Align(s.Center), s.Gap(2), s.Height(h), s.Padding(0, 4), s.Radius(h/2), s.NoShrink(true),
+	return OnGlass(ui.Row().Role(ui.RoleToolbar).Style(
+		s.Align(s.Center), s.Gap(2), s.Height(h), s.Padding(0, 4), s.NoShrink(true),
+	), h/2).Children(fn)
+}
+
+// OnGlass makes el a pane of Liquid Glass with corners of a radius, for
+// what floats over content that scrolls under it, as the field of a chat.
+// Give it no background of its own, and the content room to scroll clear
+// of it.
+func OnGlass(el ui.Element, radius float32) ui.Element {
+	return el.Style(s.Radius(radius),
 		// Glass over plain white is white: an edge and a shadow set it apart.
 		s.BorderWidth(1), s.BorderColor(s.LightDark(s.RGBA(0, 0, 0, 0.08), s.Transparent)),
 		s.Shadow(s.BoxShadow{Y: 1, Blur: 6, Color: s.RGBA(0, 0, 0, 0.07)}),
-	).Material(glass.Glass{}).Children(fn)
+	).Material(glass.Glass{})
 }
 
 // Pane is a part of Settings.
