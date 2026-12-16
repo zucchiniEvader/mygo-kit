@@ -548,3 +548,18 @@ func TestSteadyNavigation(t *testing.T) {
 		t.Errorf("untracked reads: %v", got)
 	}
 }
+
+// What the sidebar offers is beside the button showing it, once hidden.
+func TestHiddenTools(t *testing.T) {
+	n := NewNavigation("Items", ui.NewSignal("a"), func() []Group { return []Group{{Items: []Item{{ID: "a", Label: "Alpha"}}}} }, func(string) {})
+	n.HiddenTools = func() { IconButton("plus", "Compose", func() {}) }
+	tt := show(t, 1000, 700, n.View)
+	if _, ok := tt.Find("Compose"); ok {
+		t.Error("it shows beside the sidebar")
+	}
+	click(t, tt, "Hide Sidebar")
+	tt.Frame()
+	if _, ok := tt.Find("Compose"); !ok {
+		t.Error("it does not show with the sidebar hidden")
+	}
+}

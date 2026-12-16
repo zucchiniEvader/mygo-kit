@@ -29,6 +29,9 @@ type Navigation struct {
 	// Tools make an item's buttons: at the end of the toolbar, or in a bar
 	// at the bottom of a phone. Each makes a group on a glass of its own.
 	Tools []func(id string)
+	// HiddenTools makes buttons beside Show Sidebar, for what the sidebar
+	// offers while it shows.
+	HiddenTools func()
 	// OnOpen runs when the user chose an item, which Selected then names:
 	// pressed it, the chosen one too, or went to it with the keys.
 	OnOpen func(id string)
@@ -186,7 +189,14 @@ func (n *Navigation) page(id func() string) {
 		}
 		return s.Pad(0, title.Get().Right+12, 0, left)
 	})).Children(func() {
-		ui.Show(n.SidebarHidden, func() { IconButton("sidebar.leading", "Show Sidebar", n.ToggleSidebar) }, nil)
+		ui.Show(n.SidebarHidden, func() {
+			ui.Row().Style(s.Gap(2), s.NoShrink(true)).Children(func() {
+				IconButton("sidebar.leading", "Show Sidebar", n.ToggleSidebar)
+				if n.HiddenTools != nil {
+					n.HiddenTools()
+				}
+			})
+		}, nil)
 		ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 			ui.Text(func() string { return n.title(id()) }).Style(s.FontSize(d.Type.Headline), s.FontWeight(s.Bold), s.SingleLine(true)).Role(ui.RoleHeading)
 			if n.Subtitle != nil {
