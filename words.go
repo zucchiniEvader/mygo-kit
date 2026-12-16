@@ -33,7 +33,11 @@ func say(key string) string {
 	return i18n.Say(func(locale string) string { return words.Format(locale, key, nil) })
 }
 
-// sayWith is say for a message that has value in the place of name.
-func sayWith(key, name, value string) string {
-	return i18n.Say(func(locale string) string { return words.Format(locale, key, map[string]any{name: value}) })
+// sayWith is say for a message with values in it, each given after its name.
+func sayWith(key string, values ...any) string {
+	args := map[string]any{}
+	for i := 0; i+1 < len(values); i += 2 {
+		args[values[i].(string)] = values[i+1]
+	}
+	return i18n.Say(func(locale string) string { return words.Format(locale, key, args) })
 }

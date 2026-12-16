@@ -11,7 +11,7 @@ import (
 	kit "github.com/zucchiniEvader/mygo-kit"
 )
 
-var pages = []string{"buttons", "inputs", "selection", "chat", "table", "tree", "display", "empty", "overlays"}
+var pages = []string{"buttons", "inputs", "selection", "chat", "questions", "table", "tree", "display", "empty", "overlays"}
 
 func open(t *testing.T, design, page string, w, h float32, dark bool) (*App, *ui.Tester) {
 	t.Helper()

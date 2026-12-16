@@ -1,5 +1,13 @@
 {
   "@@locale": "en",
+  "answer": "Answer",
+  "@answer": {
+    "description": "Names the field an answer is written in."
+  },
+  "answers": "Answers",
+  "@answers": {
+    "description": "Names the list of answers to choose from."
+  },
   "appearance": "Appearance",
   "@appearance": {
     "description": "Names the choice between light and dark."
@@ -15,6 +23,10 @@
   "cancel": "Cancel",
   "@cancel": {
     "description": "The button that leaves a question without doing what it asks."
+  },
+  "chooseAny": "Choose any number.",
+  "@chooseAny": {
+    "description": "Says that several answers can be chosen."
   },
   "choosePath": "Choose…",
   "@choosePath": {
@@ -60,13 +72,25 @@
   "@message": {
     "description": "Names the field a message is written in."
   },
+  "next": "Next",
+  "@next": {
+    "description": "The button that goes on to the next question."
+  },
   "openSettings": "Settings…",
   "@openSettings": {
     "description": "The item of the app's menu that opens the settings."
   },
+  "orWords": "Something else, or a note to add",
+  "@orWords": {
+    "description": "Shows in an empty field below answers to choose from."
+  },
   "send": "Send",
   "@send": {
     "description": "The button that sends a message."
+  },
+  "sendAnswer": "Send Answer",
+  "@sendAnswer": {
+    "description": "The button that gives the answers, at the last question."
   },
   "sendKeys": "Send ({keys})",
   "@sendKeys": {
@@ -79,6 +103,18 @@
   "showSidebar": "Show Sidebar",
   "@showSidebar": {
     "description": "The button that shows the sidebar of a window."
+  },
+  "skip": "Skip",
+  "@skip": {
+    "description": "The button that leaves a question without an answer."
+  },
+  "skipAll": "Skip All",
+  "@skipAll": {
+    "description": "The button that leaves all the questions without an answer."
+  },
+  "step": "{step} of {count}",
+  "@step": {
+    "description": "Which of the questions shows."
   },
   "stop": "Stop",
   "@stop": {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"runtime"
 	"slices"
+	"strings"
 
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
@@ -25,6 +26,8 @@ type App struct {
 	Page       *ui.Signal[string]
 	Appearance *ui.Signal[kit.Appearance]
 	Settings   *kit.SettingsWindow
+	setup      *kit.Questions
+	result     *ui.Signal[string]
 
 	ctx *ui.Context
 
@@ -57,6 +60,8 @@ func New() *App {
 		a.say(i%2 == 0, []string{"Does it follow the end?", "It does, until you scroll away from it."}[i%2])
 	}
 	a.Settings = a.settingsWindow()
+	a.result = ui.NewSignal("")
+	a.setup = newSetup(a.result)
 	a.Nav = kit.NewNavigation("Components", a.Page, a.groups, a.content)
 	a.Nav.Subtitle = func(string) string { return "mygo-kit" }
 	a.Nav.Tools = []func(string){a.tools}
@@ -92,6 +97,7 @@ func (a *App) groups() []kit.Group {
 		}},
 		{Title: "Content", Items: []kit.Item{
 			{ID: "chat", Label: "Chat", Icon: "bubble.left.and.bubble.right"},
+			{ID: "questions", Label: "Questions", Icon: "questionmark.bubble"},
 			{ID: "table", Label: "Table", Icon: "tablecells"},
 			{ID: "tree", Label: "Tree", Icon: "folder"},
 			{ID: "display", Label: "Display", Icon: "chart.bar"},
@@ -146,6 +152,8 @@ func (a *App) content(id string) {
 		kit.Form(a.selection)
 	case "chat":
 		a.chat()
+	case "questions":
+		kit.Form(a.questions)
 	case "table":
 		kit.Frame(a.table)
 	case "tree":
@@ -159,6 +167,34 @@ func (a *App) content(id string) {
 	case "overlays":
 		kit.Form(a.launchers)
 	}
+}
+
+func (a *App) questions() {
+	kit.SectionWith(kit.SectionOptions{Title: "A new project", Footer: "One question at a time, answered together at the end."}, func() {
+		kit.CustomRow(func() { a.setup.View() })
+	})
+	ui.Show(func() bool { return a.result.Get() != "" }, func() {
+		kit.Section("Answered", func() { kit.CustomRow(func() { kit.Body(a.result) }) })
+	}, nil)
+}
+
+func newSetup(result *ui.Signal[string]) *kit.Questions {
+	q := kit.NewQuestions(
+		kit.Question{ID: "kind", Text: "What is it for?", Required: true, Words: true, Choices: []kit.Choice[string]{
+			{Value: "app", Label: "An app with windows", Note: "Recommended"}, {Value: "tool", Label: "A tool for the terminal"}, {Value: "library", Label: "A library for others"}}},
+		kit.Question{ID: "systems", Text: "Where does it run?", Several: true, Choices: []kit.Choice[string]{
+			{Value: "macos", Label: "macOS"}, {Value: "ios", Label: "iOS"}, {Value: "windows", Label: "Windows"}}},
+		kit.Question{ID: "more", Text: "Anything else to know?", Words: true, Lines: true, Placeholder: "Optional"},
+	)
+	q.OnAnswer = func(all []kit.Answer) {
+		var out []string
+		for _, v := range all {
+			out = append(out, v.Question+": "+strings.Join(append(v.Choices, v.Text), " "))
+		}
+		result.Set(strings.Join(out, "\n"))
+	}
+	q.OnSkip = func() { result.Set("Skipped") }
+	return q
 }
 
 // says is a message of the chat.

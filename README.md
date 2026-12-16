@@ -42,7 +42,7 @@ On macOS give the window `TitleBarStyle: mygo.TitleBarHiddenInset` and
 | Input | `TextField`, `SecureField`, `SearchField`, `TextArea`, `Stepper`, `Slider`, `Toggle`, `Checkbox`, `Radios`, `Choices` and `CheckRow` (options that are rows), `Composer` (the field of a chat) |
 | Lists | `SourceList` (its `Group`s can be folders that collapse, with buttons and a menu), `SidebarButton`, `List`, `Table`, `Tree` |
 | Overlays | `Sheet`, `Confirm`, `Popover`, `Notify` |
-| Content | `Form`, `Page`, `Frame`, `Chat` (rows that follow their end, under a `Composer`), `Section`, `Row`, `ValueRow`, `CustomRow`, `Card`, `Badge`, `Progress`, `Spinner`, `Empty`, `Banner`, `Divider`, `Disclosure`, `CodeBox`, `Dot`, `Icon`, text styles |
+| Content | `Form`, `Page`, `Frame`, `Chat` (rows that follow their end, under a `Composer`), `Questions` (one at a time, answered together), `Section`, `Row`, `ValueRow`, `CustomRow`, `Card`, `Badge`, `Progress`, `Spinner`, `Empty`, `Banner`, `Divider`, `Disclosure`, `CodeBox`, `Dot`, `Icon`, text styles |
 
 `Form` and `Page` scroll what they hold. A `List`, `Table` or `Tree` scrolls
 itself: put it in a `Frame`.

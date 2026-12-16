@@ -26,9 +26,13 @@ func TestWords(t *testing.T) {
 				t.Errorf("%s has no %s", tag, m[1])
 				continue
 			}
+			args := map[string]any{}
 			for _, v := range values.FindAllString(m[2], -1) {
-				if got := words.Format(tag, m[1], map[string]any{strings.Trim(v, "{}"): "VALUE"}); !strings.Contains(got, "VALUE") {
-					t.Errorf("%s: %s does not say %s: %q", tag, m[1], v, got)
+				args[strings.Trim(v, "{}")] = "<" + v + ">"
+			}
+			for name, v := range args {
+				if got := words.Format(tag, m[1], args); !strings.Contains(got, v.(string)) {
+					t.Errorf("%s: %s does not say %s: %q", tag, m[1], name, got)
 				}
 			}
 		}
