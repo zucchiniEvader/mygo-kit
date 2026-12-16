@@ -121,7 +121,26 @@ type Group struct {
 	Items []Item
 	// Empty is what to say where there are no items.
 	Empty string
+	// Icon is an SF Symbol. With one the title is a row as its items are,
+	// which go in under it: a folder and what is in it.
+	Icon string
+	// Tooltip says more about the title, as a folder's whole path.
+	Tooltip string
+	// Collapsed, where set, has a click on the title hide and show the items,
+	// and Left and Right those around the chosen one. Phones show all.
+	Collapsed *ui.Signal[bool]
+	// Actions makes small buttons at the title's end, which show while the
+	// pointer is over it or one has the focus. On a phone they are a row
+	// under the items.
+	Actions func()
+	// Menu fills the title's context menu.
+	Menu func(m *ui.Menu)
+	// Footer makes what comes after the items, as a button for more of them.
+	// It hides with them.
+	Footer func()
 }
+
+func (g Group) hidden() bool { return g.Collapsed != nil && g.Collapsed.Get() }
 
 // SourceList chooses what the rest of the window shows, as Finder's
 // sidebar. It is one stop of Tab.
@@ -147,20 +166,34 @@ func sourceList(label string, selected *ui.Signal[string], groups func() []Group
 		if k.Mods != 0 {
 			return false
 		}
+		// at is the chosen one among the rows there are, or the next one after
+		// it where its group hides it.
 		var ids []string
-		at := -1
+		var around *ui.Signal[bool]
+		at, gone := -1, false
 		for _, g := range ui.Untrack(groups) {
+			hidden := g.Collapsed != nil && g.Collapsed.Peek()
 			for _, it := range g.Items {
 				if it.ID == selected.Peek() {
-					at = len(ids)
+					at, gone, around = len(ids), hidden, g.Collapsed
 				}
-				ids = append(ids, it.ID)
+				if !hidden {
+					ids = append(ids, it.ID)
+				}
 			}
 		}
 		to := at
 		switch k.Key {
+		case ui.KeyLeft, ui.KeyRight:
+			if around == nil {
+				return false
+			}
+			around.Set(k.Key == ui.KeyLeft)
+			return true
 		case ui.KeyDown:
-			to++
+			if !gone {
+				to++
+			}
 		case ui.KeyUp:
 			to--
 		case ui.KeyHome:
@@ -168,6 +201,9 @@ func sourceList(label string, selected *ui.Signal[string], groups func() []Group
 		case ui.KeyEnd:
 			to = len(ids) - 1
 		case ui.KeyEnter:
+			if gone {
+				return false
+			}
 		default:
 			return false
 		}
@@ -185,11 +221,12 @@ func sourceList(label string, selected *ui.Signal[string], groups func() []Group
 		return true
 	})
 
-	item := func(it Item) {
+	side := m.SidebarRow * 0.28
+	item := func(it Item, indent float32) {
 		chosen := func() bool { return selected.Get() == it.ID }
 		lit := func() bool { return chosen() && c.accent() }
 		rows[it.ID] = ui.Row().Role(ui.RoleOption).Label(it.Label).AccessSelected(chosen).Style(
-			s.Width(s.Fill), s.Align(s.Center), s.Gap(m.SidebarRow*0.28), s.MinHeight(m.SidebarRow), s.Padding(0, m.SidebarRow*0.28),
+			s.Width(s.Fill), s.Align(s.Center), s.Gap(side), s.MinHeight(m.SidebarRow), s.Padding(0, side, 0, side+indent),
 			s.Radius(m.RowRadius), s.NoShrink(true),
 			s.Dynamic(func() s.Attr {
 				switch {
@@ -228,25 +265,83 @@ func sourceList(label string, selected *ui.Signal[string], groups func() []Group
 		})
 	}
 
+	// title is a group's, which returns how far its items go in.
+	title := func(g Group, first bool) float32 {
+		if g.Title == "" {
+			return 0
+		}
+		top, glyph, indent := float32(12), m.Icon+1, float32(0)
+		if first {
+			top = 4
+		}
+		look := s.Of(s.FontSize(d.Type.Footnote), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted))
+		row := ui.Row().Group().Label(g.Title).Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(side), s.NoShrink(true), s.Padding(0, side))
+		if g.Icon != "" {
+			look, indent = s.FontWeight(s.Medium), glyph+side
+			row.Style(s.MinHeight(m.SidebarRow), s.Radius(m.RowRadius))
+			if !first {
+				row.Style(s.Margin(6, 0, 0, 0))
+			}
+		} else {
+			row.Style(s.Padding(top, side, 4, side))
+		}
+		row.Role(ui.RoleHeading)
+		if g.Collapsed != nil {
+			row.Role(ui.RoleDisclosure).Expanded(func() bool { return !g.Collapsed.Get() }).
+				OnClick(func() { g.Collapsed.Set(!g.Collapsed.Peek()) })
+		}
+		if g.Menu != nil {
+			row.ContextMenu(g.Menu)
+		}
+		if g.Tooltip != "" {
+			row.Tooltip(g.Tooltip)
+		}
+		// later shows with the pointer over the title.
+		later := s.Of(s.Opacity(0), s.GroupHover(s.Opacity(1)), s.FocusWithin(s.Opacity(1)))
+		row.Children(func() {
+			if g.Icon != "" {
+				Icon(g.Icon, glyph, s.Palette.TextMuted)
+			}
+			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(5)).Children(func() {
+				ui.Text(g.Title).Style(look, s.MinWidth(0), s.SingleLine(true))
+				if g.Collapsed == nil {
+					return
+				}
+				// Which way it goes is plain from the items; that they are hidden is not.
+				ui.Show(g.Collapsed, func() {
+					Icon("chevron.right", m.Icon*0.55, s.Palette.TextMuted, Bold)
+				}, func() {
+					Icon("chevron.down", m.Icon*0.55, s.Palette.TextMuted, Bold).Style(later)
+				})
+			})
+			if g.Actions != nil {
+				// They take no room from the title until then.
+				ui.Row().Style(s.Align(s.Center), s.NoShrink(true), s.Margin(0, -side*0.5, 0, 0), later, s.MaxWidth(0), s.Overflow(s.Clip),
+					s.GroupHover(s.Opacity(1), s.MaxWidth(200)), s.FocusWithin(s.Opacity(1), s.MaxWidth(200))).Children(g.Actions)
+			}
+		})
+		return indent
+	}
+
 	return list.Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(2, 10, 10), s.Gap(1)).Children(func() {
 			ui.Dynamic(func() {
 				clear(rows)
 				for i, g := range groups() {
-					if g.Title != "" {
-						top := float32(12)
-						if i == 0 {
-							top = 4
-						}
-						ui.Text(g.Title).Style(s.FontSize(d.Type.Footnote), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted),
-							s.Padding(top, 8, 4)).Role(ui.RoleHeading)
-					}
-					if len(g.Items) == 0 && g.Empty != "" {
-						Footnote(g.Empty).Style(s.Padding(6, 8))
-					}
-					for _, it := range g.Items {
-						item(it)
-					}
+					indent := title(g, i == 0)
+					ui.Show(func() bool { return !g.hidden() }, func() {
+						ui.Column().Style(s.Width(s.Fill), s.Gap(1), s.NoShrink(true)).Children(func() {
+							if len(g.Items) == 0 && g.Empty != "" {
+								Footnote(g.Empty).Style(s.Padding(6, side, 6, side+indent))
+							}
+							for _, it := range g.Items {
+								item(it, indent)
+							}
+							if g.Footer != nil {
+								ui.Row().Style(s.Width(s.Fill), s.Padding(0, side, 0, indent), s.NoShrink(true)).Children(g.Footer)
+							}
+						})
+					}, nil)
 				}
 			})
 		})

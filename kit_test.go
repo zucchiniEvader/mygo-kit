@@ -397,6 +397,74 @@ func TestAppearance(t *testing.T) {
 	}
 }
 
+// TestFolders has groups that are folders: they open and close, and have
+// buttons and a menu of their own.
+func TestFolders(t *testing.T) {
+	Use(Lookup("darwin"))
+	t.Cleanup(func() { Use(nil) })
+	selected, did := ui.NewSignal("a1"), []string{}
+	shut := map[string]*ui.Signal[bool]{"Alpha": ui.NewSignal(false), "Beta": ui.NewSignal(false)}
+	folder := func(name string, items ...Item) Group {
+		return Group{
+			Title: name, Icon: "folder", Items: items, Empty: "Nothing in " + name, Collapsed: shut[name], Tooltip: "/" + name,
+			Actions: func() { SmallIconButton("plus", "Add to "+name, func() { did = append(did, "add "+name) }) },
+			Menu:    func(m *ui.Menu) { m.Item("Remove").OnClick(func() { did = append(did, "remove "+name) }) },
+			Footer:  func() { Caption("More of " + name) },
+		}
+	}
+	tt := show(t, 260, 500, func() {
+		SourceList("Files", selected, func() []Group {
+			return []Group{folder("Alpha", Item{ID: "a1", Label: "One"}, Item{ID: "a2", Label: "Two"}), folder("Beta", Item{ID: "b1", Label: "Three"})}
+		})
+	})
+	if _, ok := tt.Find("Add to Alpha"); !ok {
+		t.Error("the button is not there for assistive technology")
+	}
+	if err := tt.Hover("Alpha"); err != nil {
+		t.Fatal(err)
+	}
+	click(t, tt, "Add to Alpha")
+	if err := tt.RightClick("Beta"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("Remove"); err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(did) != "[add Alpha remove Beta]" || shut["Alpha"].Peek() || shut["Beta"].Peek() {
+		t.Errorf("did %q, shut %v %v", did, shut["Alpha"].Peek(), shut["Beta"].Peek())
+	}
+
+	if err := tt.Focus("Files"); err != nil {
+		t.Fatal(err)
+	}
+	key := func(k ui.Key, want string) {
+		t.Helper()
+		tt.Key(0, k)
+		tt.Advance(time.Second)
+		if got := selected.Peek(); got != want {
+			t.Errorf("chose %q, want %q", got, want)
+		}
+	}
+	key(ui.KeyDown, "a2")
+	key(ui.KeyLeft, "a2")
+	if !shut["Alpha"].Peek() || tt.HasText("Two") || tt.HasText("More of Alpha") {
+		t.Errorf("Left leaves the folder open: %q", tt.Texts())
+	}
+	key(ui.KeyDown, "b1") // past what is hidden
+	selected.Set("a2")
+	key(ui.KeyRight, "a2")
+	if !tt.HasText("Two") {
+		t.Error("Right does not open the folder")
+	}
+	click(t, tt, "Alpha")
+	if !shut["Alpha"].Peek() || tt.HasText("One") {
+		t.Error("a click on the title does not close the folder")
+	}
+	if len(tt.Untracked()) > 0 {
+		t.Errorf("untracked reads: %v", tt.Untracked())
+	}
+}
+
 // TestSteadyNavigation chooses items around a content that stays: a chat,
 // whose draft and focus do not go as another is opened.
 func TestSteadyNavigation(t *testing.T) {

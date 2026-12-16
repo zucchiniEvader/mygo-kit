@@ -40,7 +40,7 @@ On macOS give the window `TitleBarStyle: mygo.TitleBarHiddenInset` and
 | Window | `Navigation` (sidebar, toolbar, inspector), `Settings`, `ToolGroup` |
 | Buttons | `Button`, `ButtonWith`, `IconButton`, `SmallIconButton`, `MenuButton`, `MenuButtonWith`, `Picker`, `Segments` |
 | Input | `TextField`, `SecureField`, `SearchField`, `TextArea`, `Stepper`, `Slider`, `Toggle`, `Checkbox`, `Radios` |
-| Lists | `SourceList`, `List`, `Table`, `Tree` |
+| Lists | `SourceList` (its `Group`s can be folders that collapse, with buttons and a menu), `List`, `Table`, `Tree` |
 | Overlays | `Sheet`, `Confirm`, `Popover`, `Notify` |
 | Content | `Form`, `Page`, `Frame`, `Section`, `Row`, `ValueRow`, `CustomRow`, `Card`, `Badge`, `Progress`, `Spinner`, `Empty`, `Banner`, `Divider`, `Icon`, text styles |
 

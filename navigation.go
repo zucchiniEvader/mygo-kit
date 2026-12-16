@@ -284,6 +284,11 @@ func (n *Navigation) rows(g Group) {
 			}
 		}})
 	}
+	for _, more := range []func(){g.Footer, g.Actions} {
+		if more != nil {
+			CustomRow(more)
+		}
+	}
 }
 
 // backBar is the bar of a page where the system draws none.
