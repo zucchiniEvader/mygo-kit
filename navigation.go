@@ -2,6 +2,7 @@ package kit
 
 import (
 	"net/url"
+	"strings"
 
 	"github.com/egoist/mygo/plugins/glass"
 	s "github.com/egoist/mygo/style"
@@ -39,6 +40,9 @@ type Navigation struct {
 	// Selected themselves, for a content that keeps its focus and what is
 	// typed as another item is chosen.
 	Steady bool
+	// Search, where set, is what a field over the items looks for: they are
+	// then those Matching finds. Groups gives all there are while Searching.
+	Search *ui.Signal[string]
 	// SidebarTop and SidebarBottom stay in place over and under the items.
 	SidebarTop, SidebarBottom func()
 	// Inspector makes the panel about what is chosen, which Tools or a menu
@@ -50,6 +54,7 @@ type Navigation struct {
 	SidebarWidth, InspectorWidth *ui.Signal[float32]
 
 	router *ui.Router
+	search *ui.TextInputElement
 }
 
 // NewNavigation returns a Navigation that shows the item selected names.
@@ -64,6 +69,29 @@ func NewNavigation(title string, selected *ui.Signal[string], groups func() []Gr
 
 // ToggleSidebar shows or hides the sidebar.
 func (n *Navigation) ToggleSidebar() { n.SidebarHidden.Set(!n.SidebarHidden.Peek()) }
+
+// Searching reports, tracked, whether the items are those of a search.
+func (n *Navigation) Searching() bool {
+	return n.Search != nil && strings.TrimSpace(n.Search.Get()) != ""
+}
+
+// FocusSearch has the field of Search take the keys, as ⌘F does, and shows
+// the sidebar for it.
+func (n *Navigation) FocusSearch() {
+	n.SidebarHidden.Set(false)
+	if n.search != nil && n.search.Valid() {
+		n.search.Focus()
+		n.search.SetTextSelection(0, len([]rune(n.Search.Peek())))
+	}
+}
+
+// groups are those the sidebar shows, tracked.
+func (n *Navigation) groups() []Group {
+	if n.Search == nil {
+		return n.Groups()
+	}
+	return Matching(n.Groups(), n.Search.Get())
+}
 
 // Open shows an item, on a phone as a page over the list.
 func (n *Navigation) Open(id string) {
@@ -150,10 +178,29 @@ func (n *Navigation) sidebar() {
 		ui.Row().DragWindow().Style(s.Width(s.Fill), s.Height(m.Toolbar), s.Padding(0, 12), s.Align(s.Center), s.Justify(s.End), s.NoShrink(true)).Children(func() {
 			IconButton("sidebar.leading", say("hideSidebar"), n.ToggleSidebar)
 		})
+		var list ui.Element
+		var keys func(ui.KeyEvent) bool
+		if n.Search != nil {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(0, 10, 10), s.NoShrink(true)).Children(func() {
+				// Both open the first item, and Down goes on in the list.
+				first := func() bool { return keys(ui.KeyEvent{Key: ui.KeyHome}) }
+				n.search = SearchField(n.Search, say("search")).OnTextKey(func(k ui.TextKey) bool {
+					if k.Key != ui.KeyDown || k.Mods != 0 {
+						return false
+					}
+					list.Focus()
+					return first()
+				}).OnSubmit(func() {
+					if ui.Untrack(n.Searching) {
+						first()
+					}
+				})
+			})
+		}
 		if n.SidebarTop != nil {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(0, 10, 2), s.NoShrink(true)).Children(n.SidebarTop)
 		}
-		sourceList(n.Title, n.Selected, n.Groups, n.OnOpen)
+		list, keys = sourceList(n.Title, n.Selected, n.groups, n.OnOpen)
 		if n.SidebarBottom != nil {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(8, 18, 12), s.NoShrink(true)).Children(n.SidebarBottom)
 		}
@@ -262,12 +309,15 @@ func (n *Navigation) stack() {
 					if !system {
 						LargeTitle(n.Title)
 					}
+					if n.Search != nil {
+						n.search = SearchField(n.Search, say("search"))
+					}
 					if n.SidebarTop != nil {
 						n.SidebarTop()
 					}
 					ui.Dynamic(func() {
 						ui.Column().Style(s.Width(s.Fill), s.Gap(d.Metrics.Margin*1.1)).Children(func() {
-							for _, g := range n.Groups() {
+							for _, g := range n.groups() {
 								Section(g.Title, func() { n.rows(g) })
 							}
 						})
@@ -297,6 +347,9 @@ func (n *Navigation) rows(g Group) {
 			}
 			if it.Trailing != nil {
 				it.Trailing()
+			}
+			if it.Menu != nil {
+				SmallIconButton("ellipsis", sayWith("moreFor", "label", it.Label), func() {}).Menu(it.Menu)
 			}
 		}})
 	}

@@ -3,6 +3,7 @@ package kit
 import (
 	"fmt"
 	"image"
+	"strings"
 	"testing"
 	"time"
 
@@ -745,4 +746,195 @@ func TestHiddenTools(t *testing.T) {
 	if _, ok := tt.Find("Compose"); !ok {
 		t.Error("it does not show with the sidebar hidden")
 	}
+}
+
+// TestSheetFor edits one item after another: what the sheet says is of the
+// item, also as it goes, and only Done changes anything.
+func TestSheetFor(t *testing.T) {
+	each(t, func(t *testing.T) {
+		item, name, done := ui.NewSignal(""), ui.NewSignal(""), []string{}
+		tt := show(t, 500, 700, func() {
+			SheetFor(item, func(v string) SheetOptions {
+				return SheetOptions{Title: "Rename " + v, Done: "Rename", Cancel: true,
+					Ready:  func() bool { return name.Get() != "" },
+					OnDone: func() { done = append(done, v+" to "+name.Peek()) }}
+			}, func(v string) {
+				Body("Was " + v)
+				TextField(name, "Name").AutoFocus()
+			})
+			ConfirmFor(item, func(v string) ConfirmOptions { return ConfirmOptions{Title: "Sure of " + v + "?", Action: "Yes"} })
+		})
+		edit := func(v string) {
+			t.Helper()
+			name.Set("")
+			item.Set(v)
+			tt.Advance(time.Second)
+			if !tt.HasText("Rename "+v) || !tt.HasText("Was "+v) || !tt.HasText("Sure of "+v+"?") {
+				t.Fatalf("shows %q for %s", tt.Texts(), v)
+			}
+			click(t, tt, "Yes") // closes both, as they are about the same
+			if item.Peek() != "" || tt.HasText("Was "+v) {
+				t.Fatalf("left %q with %q", item.Peek(), tt.Texts())
+			}
+		}
+		edit("a")
+		edit("b")
+		edit("b") // the same again
+		if len(done) != 0 {
+			t.Errorf("did %q", done)
+		}
+		if len(tt.Untracked()) > 0 || len(tt.OwnedWrites()) > 0 {
+			t.Errorf("untracked reads %v, writes %v", tt.Untracked(), tt.OwnedWrites())
+		}
+	})
+}
+
+// TestSheetReturn has Return press Done, once it can be.
+func TestSheetReturn(t *testing.T) {
+	each(t, func(t *testing.T) {
+		item, name, done := ui.NewSignal(0), ui.NewSignal(""), []string{}
+		tt := show(t, 500, 700, func() {
+			SheetFor(item, func(v int) SheetOptions {
+				return SheetOptions{Title: "Rename", Cancel: true, Ready: func() bool { return name.Get() != "" },
+					OnDone: func() { done = append(done, fmt.Sprint(v, name.Peek())) }}
+			}, func(int) { TextField(name, "Name").AutoFocus() })
+		})
+		item.Set(1)
+		tt.Advance(time.Second)
+		if !tt.Focused("Name") {
+			t.Fatal("the field does not have the focus")
+		}
+		tt.Key(0, ui.KeyEnter)
+		tt.Advance(time.Second)
+		if item.Peek() != 1 || len(done) != 0 {
+			t.Fatalf("Return closed it without a name: %q", done)
+		}
+		tt.Type("x")
+		tt.Key(0, ui.KeyEnter)
+		tt.Advance(time.Second)
+		if item.Peek() != 0 || fmt.Sprint(done) != "[1x]" {
+			t.Errorf("Return left item %d, did %q", item.Peek(), done)
+		}
+		item.Set(2)
+		tt.Advance(time.Second)
+		click(t, tt, "Cancel")
+		if item.Peek() != 0 || len(done) != 1 {
+			t.Errorf("Cancel left item %d, did %q", item.Peek(), done)
+		}
+		item.Set(3)
+		tt.Advance(time.Second)
+		tt.Key(0, ui.KeyEscape)
+		tt.Advance(time.Second)
+		if item.Peek() != 0 || len(done) != 1 {
+			t.Errorf("Escape left item %d, did %q", item.Peek(), done)
+		}
+	})
+}
+
+func TestMatching(t *testing.T) {
+	groups := []Group{
+		{Title: "Fruit", Collapsed: ui.NewSignal(true), Footer: func() {}, Items: []Item{{ID: "1", Label: "Red Apple"}, {ID: "2", Label: "Pear"}}},
+		{Title: "Colors", Items: []Item{{ID: "3", Label: "Red"}, {ID: "4", Label: "红色"}}},
+	}
+	for query, want := range map[string]string{
+		"red": "13", "RED apple": "1", "fruit": "12", "fruit red": "1", "红": "4", "  ": "1234", "blue": "",
+	} {
+		got := ""
+		found := Matching(groups, query)
+		for _, g := range found {
+			for _, it := range g.Items {
+				got += it.ID
+			}
+			if strings.TrimSpace(query) != "" && (g.Collapsed != nil || g.Footer != nil) {
+				t.Errorf("%q: a group is as it was", query)
+			}
+		}
+		if got != want {
+			t.Errorf("%q finds %q, want %q", query, got, want)
+		}
+		if want == "" && (len(found) != 1 || found[0].Empty == "") {
+			t.Errorf("%q does not say that it found nothing", query)
+		}
+	}
+	if len(groups[0].Items) != 2 || groups[0].Collapsed == nil {
+		t.Error("the groups given changed")
+	}
+}
+
+// TestSearch looks for an item in the sidebar, and opens it with the keys.
+func TestSearch(t *testing.T) {
+	each(t, func(t *testing.T) {
+		n := navigation()
+		n.Search = ui.NewSignal("")
+		opened, did := []string{}, ""
+		n.OnOpen = func(id string) { opened = append(opened, id) }
+		groups := n.Groups
+		n.Groups = func() []Group {
+			g := groups()
+			g[0].Items[1].Menu = func(m *ui.Menu) { m.Item("Rename…").OnClick(func() { did = "rename" }) }
+			return g
+		}
+		touch := Current().Touch
+		w := float32(1000)
+		if touch {
+			w = 390
+		}
+		tt := show(t, w, 700, n.View)
+		tt.Advance(time.Second)
+		if touch {
+			click(t, tt, "More for Sent")
+		} else if err := tt.RightClick("Sent"); err != nil {
+			t.Fatal(err)
+		}
+		if err := tt.ChooseMenuItem("Rename…"); err != nil || did != "rename" {
+			t.Fatalf("the row's menu: %v, did %q", err, did)
+		}
+
+		if !touch {
+			n.SidebarHidden.Set(true)
+			tt.Advance(time.Second)
+		}
+		n.FocusSearch()
+		tt.Advance(time.Second)
+		if !tt.Focused("Search") {
+			t.Fatal("the field does not have the focus")
+		}
+		tt.Type("sen")
+		tt.Advance(time.Second)
+		if tt.HasText("Inbox") && touch || !tt.HasText("Sent") || !n.Searching() {
+			t.Errorf("finds %q", tt.Texts())
+		}
+		if !touch {
+			tt.Key(0, ui.KeyEnter)
+			tt.Advance(time.Second)
+			if n.Selected.Peek() != "sent/all" || !tt.Focused("Search") {
+				t.Errorf("Return opened %q, focus in the field %v", n.Selected.Peek(), tt.Focused("Search"))
+			}
+			n.FocusSearch()
+			tt.Type("box") // in place of what was there
+			tt.Key(0, ui.KeyDown)
+			tt.Advance(time.Second)
+			if n.Search.Peek() != "box" || n.Selected.Peek() != "in box" || tt.Focused("Search") {
+				t.Errorf("Down: query %q, opened %q", n.Search.Peek(), n.Selected.Peek())
+			}
+			if fmt.Sprint(opened) != "[sent/all in box]" {
+				t.Errorf("opened %q", opened)
+			}
+			n.FocusSearch()
+			tt.Type("nothing")
+			tt.Advance(time.Second)
+			if !tt.HasText("No Results") {
+				t.Errorf("says %q", tt.Texts())
+			}
+		}
+		n.FocusSearch()
+		tt.Key(0, ui.KeyEscape)
+		tt.Advance(time.Second)
+		if n.Search.Peek() != "" || !tt.HasText("Sent") {
+			t.Errorf("Escape leaves %q", n.Search.Peek())
+		}
+		if len(tt.Untracked()) > 0 || len(tt.OwnedWrites()) > 0 {
+			t.Errorf("untracked reads %v, writes %v", tt.Untracked(), tt.OwnedWrites())
+		}
+	})
 }

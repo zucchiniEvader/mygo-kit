@@ -23,8 +23,10 @@ type ChatOptions struct {
 // ChatView is a Chat that shows.
 type ChatView struct {
 	list chatList
-	// window is the one it is in, and foot how much of its bottom is covered.
+	// window is the one it is in, area the part of it it fills, and foot how
+	// much of its bottom is covered.
 	window *ui.Context
+	area   ui.Element
 	foot   *ui.Signal[float32]
 }
 
@@ -52,6 +54,16 @@ func (c *ChatView) HoldPlace() {
 
 // chats are those that show.
 var chats []*ChatView
+
+// chatIn is the one a window shows last, nil where it has none.
+func chatIn(window *ui.Context) *ChatView {
+	for _, c := range slices.Backward(chats) {
+		if c.window == window {
+			return c
+		}
+	}
+	return nil
+}
 
 // holdPlaceAt keeps the chat el shows in, if any, where it is as el changes
 // its height. It goes by where el is, as a part of a row is often made
@@ -88,7 +100,8 @@ func Chat[T any, K comparable](items *ui.Signal[[]T], key func(T) K, row func(it
 	centered := s.Of(s.Width(s.Fill), s.Align(s.Center), s.NoShrink(true))
 	column := s.Of(s.Width(s.Fill), s.MaxWidth(o.Width))
 
-	ui.Box().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+	chat.area = ui.Box().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
+	chat.area.Children(func() {
 		ui.Show(func() bool { return len(items.Get()) == 0 }, func() {
 			ui.Column().Style(fill, s.Align(s.Center), s.Justify(s.Center),
 				s.Padding(func() s.Edges { return s.Pad(bar.Height, 0, foot.Get(), 0) })).Children(func() {

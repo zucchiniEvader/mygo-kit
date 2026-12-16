@@ -183,9 +183,16 @@ type Notice struct {
 	OnAction func()
 }
 
-// Notify shows n near the bottom of the window. Call it on the main thread
-// with the window's context, as ui.Current gives it in the view.
+// above is the chat, in each window, over whose foot the notices are.
+var above = map[*ui.Context]*ui.Signal[*ChatView]{}
+
+// Notify shows n near the bottom of the window, over the foot of a Chat.
+// Call it on the main thread with the window's context, as ui.Current gives
+// it in the view.
 func Notify(c *ui.Context, n Notice) {
+	if at := above[c]; at != nil {
+		at.Set(chatIn(c))
+	}
 	t := ui.Toast{Title: n.Message, Action: n.Action, OnAction: n.OnAction}
 	if n.Action != "" {
 		t.Timeout = 8 * time.Second
@@ -203,9 +210,21 @@ func notices() {
 	if d.Touch {
 		up += d.Metrics.IconButton + 12 // over a page's tools
 	}
+	window, chat := ui.Current(), ui.NewSignal[*ChatView](nil)
+	above[window] = chat
+	ui.OnCleanup(func() { delete(above, window) })
 	ui.ToastViewportBase(func(v ui.Element) {
-		v.Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(func() float32 { return safe.Get().Bottom + up }),
-			s.Align(s.Center), s.Gap(8), s.Padding(0, 16))
+		v.Style(s.Position(s.Absolute), s.Align(s.Center), s.Gap(8), s.Padding(0, 16), s.Dynamic(func() s.Attr {
+			var left, right float32
+			clear := up
+			if c := chat.Get(); c != nil && c.area.Valid() {
+				clear = max(clear, c.foot.Get()+4)
+				c.area.Size().Get() // it moves as its size changes
+				r := c.area.LayoutBounds()
+				left, right = r.X, max(window.Size().Get().Width-r.X-r.W, 0)
+			}
+			return s.Of(s.Left(left), s.Right(right), s.Bottom(safe.Get().Bottom+clear))
+		}))
 	}, func(t ui.ToastParts) {
 		tone := map[string]Tone{"success": Success, "warning": Warning, "error": Failure}[t.Type]
 		h := max(d.Metrics.Control+10, 38)

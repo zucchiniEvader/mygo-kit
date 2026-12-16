@@ -1,6 +1,9 @@
 package kit
 
 import (
+	"slices"
+	"strings"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -113,6 +116,9 @@ type Item struct {
 	Badge func() string
 	// Trailing makes what else is at the row's end, as a dot for a state.
 	Trailing func()
+	// Menu fills the row's context menu. On a phone the row has a button for
+	// it.
+	Menu func(m *ui.Menu)
 }
 
 // SidebarButton is a row of a sidebar that does something, in a
@@ -161,15 +167,47 @@ type Group struct {
 	Footer func()
 }
 
+// Matching returns the groups with only the items a search finds: those in
+// whose Label, or the title of their group, every word of query is. They
+// show even where their group is collapsed. Without a word it returns the
+// groups as they are, and where nothing matches one that says so.
+func Matching(groups []Group, query string) []Group {
+	words := strings.Fields(strings.ToLower(query))
+	if len(words) == 0 {
+		return groups
+	}
+	var out []Group
+	for _, g := range groups {
+		var found []Item
+		for _, it := range g.Items {
+			in := strings.ToLower(g.Title + "\n" + it.Label)
+			if !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(in, w) }) {
+				found = append(found, it)
+			}
+		}
+		if len(found) > 0 {
+			g.Items, g.Collapsed, g.Footer = found, nil, nil
+			out = append(out, g)
+		}
+	}
+	if len(out) == 0 {
+		return []Group{{Empty: say("noResults")}}
+	}
+	return out
+}
+
 func (g Group) hidden() bool { return g.Collapsed != nil && g.Collapsed.Get() }
 
 // SourceList chooses what the rest of the window shows, as Finder's
 // sidebar. It is one stop of Tab.
 func SourceList(label string, selected *ui.Signal[string], groups func() []Group) ui.Element {
-	return sourceList(label, selected, groups, nil)
+	list, _ := sourceList(label, selected, groups, nil)
+	return list
 }
 
-func sourceList(label string, selected *ui.Signal[string], groups func() []Group, onOpen func(id string)) ui.Element {
+// sourceList returns the list and what its keys do, for a field that gives
+// it some of its own.
+func sourceList(label string, selected *ui.Signal[string], groups func() []Group, onOpen func(id string)) (ui.Element, func(ui.KeyEvent) bool) {
 	d, c := Current(), newChoice()
 	m := d.Metrics
 	rows := map[string]ui.Element{}
@@ -183,7 +221,7 @@ func sourceList(label string, selected *ui.Signal[string], groups func() []Group
 	list := ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).
 		Role(ui.RoleListBox).Label(label).Focusable().FocusRing(false)
 	c.follow(list)
-	list.OnKey(func(k ui.KeyEvent) bool {
+	keys := func(k ui.KeyEvent) bool {
 		if k.Mods != 0 {
 			return false
 		}
@@ -240,13 +278,14 @@ func sourceList(label string, selected *ui.Signal[string], groups func() []Group
 			row.ScrollIntoView(ui.ScrollIntoViewOptions{})
 		}
 		return true
-	})
+	}
+	list.OnKey(keys)
 
 	side := m.SidebarRow * 0.28
 	item := func(it Item, indent float32) {
 		chosen := func() bool { return selected.Get() == it.ID }
 		lit := func() bool { return chosen() && c.accent() }
-		rows[it.ID] = ui.Row().Role(ui.RoleOption).Label(it.Label).AccessSelected(chosen).Style(
+		row := ui.Row().Role(ui.RoleOption).Label(it.Label).AccessSelected(chosen).Style(
 			s.Width(s.Fill), s.Align(s.Center), s.Gap(side), s.MinHeight(m.SidebarRow), s.Padding(0, side, 0, side+indent),
 			s.Radius(m.RowRadius), s.NoShrink(true),
 			s.Dynamic(func() s.Attr {
@@ -284,6 +323,10 @@ func sourceList(label string, selected *ui.Signal[string], groups func() []Group
 				it.Trailing()
 			}
 		})
+		if it.Menu != nil {
+			row.ContextMenu(it.Menu)
+		}
+		rows[it.ID] = row
 	}
 
 	// title is a group's, which returns how far its items go in.
@@ -344,7 +387,7 @@ func sourceList(label string, selected *ui.Signal[string], groups func() []Group
 		return indent
 	}
 
-	return list.Children(func() {
+	list.Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(2, 10, 10), s.Gap(1)).Children(func() {
 			ui.Dynamic(func() {
 				clear(rows)
@@ -367,4 +410,5 @@ func sourceList(label string, selected *ui.Signal[string], groups func() []Group
 			})
 		})
 	})
+	return list, keys
 }

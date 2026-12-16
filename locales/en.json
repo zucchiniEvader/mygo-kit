@@ -72,9 +72,17 @@
   "@message": {
     "description": "Names the field a message is written in."
   },
+  "moreFor": "More for {label}",
+  "@moreFor": {
+    "description": "Names the button of a row that opens its menu."
+  },
   "next": "Next",
   "@next": {
     "description": "The button that goes on to the next question."
+  },
+  "noResults": "No Results",
+  "@noResults": {
+    "description": "Shows where a search finds nothing."
   },
   "openSettings": "Settings…",
   "@openSettings": {
@@ -83,6 +91,10 @@
   "orWords": "Something else, or a note to add",
   "@orWords": {
     "description": "Shows in an empty field below answers to choose from."
+  },
+  "search": "Search",
+  "@search": {
+    "description": "Shows in the empty field of a search."
   },
   "send": "Send",
   "@send": {

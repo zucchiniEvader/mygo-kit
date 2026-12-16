@@ -2,6 +2,7 @@ package kit
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -157,5 +158,57 @@ func TestToolsCoverNothing(t *testing.T) {
 	tool, _ := tt.Find("Add")
 	if !ok || end.Y+end.H > tool.Y {
 		t.Errorf("the end at %v (%v), the tool at %v", end, ok, tool)
+	}
+}
+
+// TestNoticeOverChat has a notice show clear of the composer.
+func TestNoticeOverChat(t *testing.T) {
+	each(t, func(t *testing.T) {
+		items, text := ui.NewSignalFunc([]string{"Hello"}, nil), ui.NewSignal("")
+		var c *ui.Context
+		tt := show(t, 390, 700, func() {
+			c = ui.Current()
+			Chat(items, func(v string) string { return v }, func(v string) { Body(v) }, ChatOptions{
+				Foot: func() { Composer(text, ComposerOptions{}) },
+			})
+		})
+		tt.Advance(time.Second)
+		Notify(c, Notice{Message: "Gone", Action: "Undo"})
+		tt.Advance(time.Second)
+		notice, ok := tt.Find("Gone")
+		field, _ := tt.Find("Message")
+		if !ok || notice.Y+notice.H > field.Y {
+			t.Errorf("the notice ends at %v, over a field from %v", notice.Y+notice.H, field.Y)
+		}
+		text.Set(strings.Repeat("line\n", 5)) // it grows
+		tt.Advance(time.Second)
+		notice, _ = tt.Find("Gone")
+		if field, _ = tt.Find("Message"); notice.Y+notice.H > field.Y {
+			t.Errorf("the notice ends at %v, over a field from %v as it grew", notice.Y+notice.H, field.Y)
+		}
+	})
+}
+
+// Beside a sidebar, the notice is in the middle of the chat.
+func TestNoticeBesideSidebar(t *testing.T) {
+	Use(Lookup("darwin"))
+	t.Cleanup(func() { Use(nil) })
+	text := ui.NewSignal("")
+	var c *ui.Context
+	n := NewNavigation("Chats", ui.NewSignal("a"), func() []Group { return nil }, func(string) {
+		Chat(ui.NewSignalFunc([]string{"Hello"}, nil), func(v string) string { return v }, func(v string) { Body(v) }, ChatOptions{
+			Foot: func() { Composer(text, ComposerOptions{}) },
+		})
+	})
+	tt := show(t, 1000, 700, func() { c = ui.Current(); n.View() })
+	tt.Advance(time.Second)
+	Notify(c, Notice{Message: "Gone"})
+	for _, sidebar := range []float32{230, 0} {
+		tt.Advance(time.Second)
+		r, _ := tt.Find("Gone")
+		if got, want := r.X+r.W/2, sidebar+(1000-sidebar)/2; got < want-3 || got > want+3 {
+			t.Errorf("with a sidebar of %v the notice is at %v, want %v", sidebar, got, want)
+		}
+		n.SidebarHidden.Set(true)
 	}
 }

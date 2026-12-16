@@ -40,6 +40,9 @@ type App struct {
 	view, quality, when                                                *ui.Signal[string]
 	clicks                                                             *ui.Signal[int]
 	order                                                              *ui.Signal[ui.SortOrder]
+
+	papers           *ui.Signal[[]*note]
+	naming, deleting *ui.Signal[*note]
 }
 
 // New returns the gallery's state.
@@ -55,6 +58,7 @@ func New() *App {
 		volume: ui.NewSignal(0.6), count: ui.NewSignal(3.0),
 		view: ui.NewSignal("list"), quality: ui.NewSignal("high"), when: ui.NewSignal("daily"),
 		clicks: ui.NewSignal(0), order: ui.NewSignal(ui.SortOrder{Column: "Name"}),
+		papers: ui.NewSignalFunc([]*note{{"Shopping"}, {"Ideas"}}, nil), naming: ui.NewSignal[*note](nil), deleting: ui.NewSignal[*note](nil),
 	}
 	for i := range 8 {
 		a.say(i%2 == 0, []string{"Does it follow the end?", "It does, until you scroll away from it."}[i%2])
@@ -66,6 +70,7 @@ func New() *App {
 	a.Nav.Subtitle = func(string) string { return "mygo-kit" }
 	a.Nav.Tools = []func(string){a.tools}
 	a.Nav.Inspector = a.inspector
+	a.Nav.Search = ui.NewSignal("")
 	a.Nav.SidebarTop = func() {
 		kit.SidebarButton("arrow.right.circle", "Next Component", nil, a.next)
 	}
@@ -114,6 +119,7 @@ func (a *App) View() {
 	kit.SetupWith(a.Appearance)
 	a.ctx = ui.Current()
 	a.overlays()
+	a.aboutPapers()
 	a.Nav.View()
 }
 
@@ -454,6 +460,24 @@ func (a *App) launchers() {
 		row("Confirm", "Asks before something happens", func() { a.confirm.Set(true) })
 		row("Confirm Deleting", "Return does not choose it", func() { a.remove.Set(true) })
 	})
+	kit.SectionWith(kit.SectionOptions{Title: "About an Item", Footer: "SheetFor and ConfirmFor show while a signal holds one."}, func() {
+		ui.Dynamic(func() {
+			ui.Column().Style(s.Width(s.Fill)).Children(func() {
+				for _, n := range a.papers.Get() {
+					kit.Row(n.name, func() {
+						kit.SmallIconButton("ellipsis", "More for "+n.name, func() {}).Menu(func(m *ui.Menu) {
+							m.Item("Rename…").OnClick(func() {
+								a.name.Set(n.name)
+								a.naming.Set(n)
+							})
+							m.Separator()
+							m.Item("Delete…").Danger().OnClick(func() { a.deleting.Set(n) })
+						})
+					})
+				}
+			})
+		})
+	})
 	kit.Section("Notices", func() {
 		row("Success", "", func() { kit.Notify(a.ctx, kit.Notice{Tone: kit.Success, Message: "Saved"}) })
 		row("With Action", "", func() {
@@ -481,6 +505,36 @@ func (a *App) overlays() {
 	})
 	kit.Confirm(a.confirm, kit.ConfirmOptions{Title: "Send the report now?", Message: "Three people will get it.", Action: "Send", OnAction: a.click})
 	kit.Confirm(a.remove, kit.ConfirmOptions{Title: "Delete “Notes”?", Message: "You can’t undo this.", Action: "Delete", Destructive: true, OnAction: a.click})
+}
+
+// note is one to rename and delete.
+type note struct{ name string }
+
+// aboutPapers are the sheet and the question about one of the notes.
+func (a *App) aboutPapers() {
+	kit.SheetFor(a.naming, func(n *note) kit.SheetOptions {
+		return kit.SheetOptions{
+			Title: "Rename “" + n.name + "”", Width: 360, Detents: []float32{0.6},
+			Done: "Rename", Cancel: true, Ready: func() bool { return a.name.Get() != "" },
+			OnDone: func() {
+				a.papers.Update(func(list []*note) []*note {
+					list = slices.Clone(list)
+					list[slices.Index(list, n)] = &note{a.name.Peek()}
+					return list
+				})
+			},
+		}
+	}, func(*note) { kit.TextField(a.name, "Name").AutoFocus() })
+	kit.ConfirmFor(a.deleting, func(n *note) kit.ConfirmOptions {
+		return kit.ConfirmOptions{
+			Title: "Delete “" + n.name + "”?", Message: "You can’t undo this.", Action: "Delete", Destructive: true,
+			OnAction: func() {
+				a.papers.Update(func(list []*note) []*note {
+					return slices.DeleteFunc(slices.Clone(list), func(x *note) bool { return x == n })
+				})
+			},
+		}
+	})
 }
 
 func (a *App) settingsWindow() *kit.SettingsWindow {
@@ -521,6 +575,7 @@ func (a *App) Menu() *mygo.Menu {
 		{Role: mygo.RoleEditMenu},
 		{Label: "View", Submenu: []*mygo.MenuItem{
 			{Label: "Toggle Sidebar", Accelerator: "Ctrl+Cmd+S", Click: do(a.Nav.ToggleSidebar)},
+			{Label: "Find Component", Accelerator: "CmdOrCtrl+F", Click: do(a.Nav.FocusSearch)},
 			mygo.Separator(),
 			{Role: mygo.RoleToggleFullScreen},
 		}},

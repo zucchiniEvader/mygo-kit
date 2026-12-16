@@ -29,10 +29,18 @@ type SheetOptions struct {
 	// Detents are the heights it rests at on a phone, as fractions of the
 	// window's: half and nearly all by default.
 	Detents []float32
-	// Done labels the button that closes it, "Done" by default.
+	// Done labels the button that closes it, "Done" by default, which Return
+	// presses too.
 	Done   string
 	OnDone func()
+	// Ready holds while Done can be pressed, which is always without it.
+	Ready func() bool
+	// Cancel has another button, which closes the sheet without OnDone: for
+	// one whose Done changes something.
+	Cancel bool
 }
+
+func (o SheetOptions) notReady() bool { return o.Ready != nil && !o.Ready() }
 
 // Sheet asks for something in a panel over the window while open is true:
 // from the bottom on phones, in the middle on desktops.
@@ -46,10 +54,21 @@ func Sheet(open *ui.Signal[bool], o SheetOptions, content func()) {
 		o.Done = say("done")
 	}
 	done := func() {
+		if ui.Untrack(o.notReady) {
+			return
+		}
 		open.Set(false)
 		if o.OnDone != nil {
 			o.OnDone()
 		}
+	}
+	// What has the focus has Return first, as a button or a field with lines.
+	returns := func(k ui.KeyEvent) bool {
+		if k.Key != ui.KeyEnter || k.Mods != 0 {
+			return false
+		}
+		done()
+		return true
 	}
 	m := d.Metrics
 	if d.Touch {
@@ -57,10 +76,16 @@ func Sheet(open *ui.Signal[bool], o SheetOptions, content func()) {
 			o.Detents = []float32{0.5, 0.92}
 		}
 		mobile.Sheet(open, mobile.SheetOptions{Detents: o.Detents, Label: o.Title, Background: d.Colors.Raised}, func() {
-			ui.Column().Style(s.Width(s.Fill), s.Padding(4, m.Margin, m.Margin), s.Gap(m.Margin)).Children(func() {
-				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
-					Title(o.Title).Style(s.Grow(1), s.MinWidth(0))
-					ButtonWith(o.Done, ButtonOptions{Kind: Prominent}, done)
+			ui.Column().Style(s.Width(s.Fill), s.Padding(4, m.Margin, m.Margin), s.Gap(m.Margin)).OnKey(returns).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+					title := s.Of(s.Grow(1), s.MinWidth(0))
+					if o.Cancel {
+						Button(say("cancel"), func() { open.Set(false) })
+						Headline(o.Title).Style(title, s.TextAlign(s.Center), s.SingleLine(true))
+					} else {
+						Title(o.Title).Style(title)
+					}
+					ButtonWith(o.Done, ButtonOptions{Kind: Prominent}, done).Disabled(o.notReady)
 				})
 				content()
 			})
@@ -74,12 +99,61 @@ func Sheet(open *ui.Signal[bool], o SheetOptions, content func()) {
 		backdrop.Style(scrim, s.Padding(24), ui.Animate(appear), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)))
 		panel.Label(o.Title).Style(raised(m.CardRadius+6), s.Width(o.Width), s.MaxWidth(s.Percent(100)), s.MaxHeight(s.Percent(100)), s.Overflow(s.Clip),
 			ui.Animate(appear), s.Enter(s.Opacity(0), s.Scale(0.96)), s.Exit(s.Opacity(0)))
+		panel.OnKey(returns)
 		ui.Column().Style(s.Width(s.Fill), s.Padding(18, 20, 14), s.NoShrink(true)).Children(func() { Title(o.Title) })
 		ui.ScrollView().Style(s.Width(s.Fill), s.MinHeight(0)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(2, 20, 12), s.Gap(16)).Children(content)
 		})
-		ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Padding(10, 20, 18), s.NoShrink(true)).Children(func() {
-			ButtonWith(o.Done, ButtonOptions{Kind: Prominent}, done)
+		ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(8), s.Padding(10, 20, 18), s.NoShrink(true)).Children(func() {
+			if o.Cancel {
+				Button(say("cancel"), func() { open.Set(false) })
+			}
+			ButtonWith(o.Done, ButtonOptions{Kind: Prominent}, done).Disabled(o.notReady)
+		})
+	})
+}
+
+// SheetFor is a Sheet about what item holds, as the note to rename: it shows
+// while that is not the zero value, which item is again once it closes. The
+// options and the content are made each time.
+func SheetFor[T comparable](item *ui.Signal[T], options func(v T) SheetOptions, content func(v T)) {
+	showFor(item, func(open *ui.Signal[bool], v T) { Sheet(open, options(v), func() { content(v) }) })
+}
+
+// ConfirmFor is a Confirm about what item holds, as the note to delete. It
+// shows as a SheetFor does.
+func ConfirmFor[T comparable](item *ui.Signal[T], options func(v T) ConfirmOptions) {
+	showFor(item, func(open *ui.Signal[bool], v T) { Confirm(open, options(v)) })
+}
+
+// showFor makes what show does anew each time item comes to hold something.
+// It stays until the next, to be seen going.
+func showFor[T comparable](item *ui.Signal[T], show func(open *ui.Signal[bool], v T)) {
+	type shown struct {
+		v    T
+		time int
+		open *ui.Signal[bool]
+	}
+	var none T
+	now := ui.NewSignal(shown{})
+	ui.Watch(item.Get, func(v, _ T) {
+		last := now.Peek()
+		if last.open != nil {
+			last.open.Set(false)
+		}
+		if v != none {
+			now.Set(shown{v, last.time + 1, ui.NewSignal(true)})
+		}
+	})
+	ui.DynamicOn(now.Get, func(it shown) {
+		if it.open == nil {
+			return
+		}
+		show(it.open, it.v)
+		ui.Watch(it.open.Get, func(open, _ bool) {
+			if !open && now.Peek() == it && item.Peek() == it.v {
+				item.Set(none)
+			}
 		})
 	})
 }
