@@ -34,7 +34,7 @@ On macOS give the window `TitleBarStyle: mygo.TitleBarHiddenInset` and
 | | |
 |---|---|
 | Window | `Navigation` (sidebar, toolbar, inspector), `Settings`, `ToolGroup` |
-| Buttons | `Button`, `ButtonWith`, `IconButton`, `MenuButton`, `Picker`, `Segments` |
+| Buttons | `Button`, `ButtonWith`, `IconButton`, `SmallIconButton`, `MenuButton`, `MenuButtonWith`, `Picker`, `Segments` |
 | Input | `TextField`, `SecureField`, `SearchField`, `TextArea`, `Stepper`, `Slider`, `Toggle`, `Checkbox`, `Radios` |
 | Lists | `SourceList`, `List`, `Table`, `Tree` |
 | Overlays | `Sheet`, `Confirm`, `Popover`, `Notify` |
@@ -42,6 +42,11 @@ On macOS give the window `TitleBarStyle: mygo.TitleBarHiddenInset` and
 
 `Form` and `Page` scroll what they hold. A `List`, `Table` or `Tree` scrolls
 itself: put it in a `Frame`.
+
+A `Navigation` makes its content again for each item. For a window whose
+content stays, as a chat with a message being typed, set `Steady`, and follow
+`Selected` in the content. What scrolls there tells the toolbar:
+`bar := kit.ToolbarOver()`, then `bar.Scrolls(list)`.
 
 In every list the chosen row shows in the accent only while the keyboard moves
 the choice; chosen with the pointer it is gray, with or without the focus.

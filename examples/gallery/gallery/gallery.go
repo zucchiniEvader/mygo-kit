@@ -50,7 +50,7 @@ func New() *App {
 	}
 	a.Nav = kit.NewNavigation("Components", a.Page, a.groups, a.content)
 	a.Nav.Subtitle = func(string) string { return "mygo-kit" }
-	a.Nav.Tools = a.tools
+	a.Nav.Tools = []func(string){a.tools}
 	a.Nav.Inspector = a.inspector
 	return a
 }

@@ -27,8 +27,15 @@ type Navigation struct {
 	// Subtitle goes under the title in a toolbar.
 	Subtitle func(id string) string
 	// Tools make an item's buttons: at the end of the toolbar, or in a bar
-	// at the bottom of a phone.
-	Tools func(id string)
+	// at the bottom of a phone. Each makes a group on a glass of its own.
+	Tools []func(id string)
+	// OnOpen runs when the user chose an item, which Selected then names:
+	// pressed it, the chosen one too, or went to it with the keys.
+	OnOpen func(id string)
+	// Steady has a split view make Content and Tools once, which then follow
+	// Selected themselves, for a content that keeps its focus and what is
+	// typed as another item is chosen.
+	Steady bool
 	// SidebarTop and SidebarBottom stay in place over and under the items.
 	SidebarTop, SidebarBottom func()
 	// Inspector makes the panel about what is chosen, which Tools or a menu
@@ -141,9 +148,9 @@ func (n *Navigation) sidebar() {
 			IconButton("sidebar.leading", "Hide Sidebar", n.ToggleSidebar)
 		})
 		if n.SidebarTop != nil {
-			ui.Column().Style(s.Width(s.Fill), s.Padding(0, 10, 8), s.NoShrink(true)).Children(n.SidebarTop)
+			ui.Column().Style(s.Width(s.Fill), s.Padding(0, 10, 2), s.NoShrink(true)).Children(n.SidebarTop)
 		}
-		SourceList(n.Title, n.Selected, n.Groups)
+		sourceList(n.Title, n.Selected, n.Groups, n.OnOpen)
 		if n.SidebarBottom != nil {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(8, 18, 12), s.NoShrink(true)).Children(n.SidebarBottom)
 		}
@@ -152,41 +159,48 @@ func (n *Navigation) sidebar() {
 
 // main is the content of the item chosen, going under a toolbar.
 func (n *Navigation) main() {
-	d := Current()
-	ui.Box().Style(fill, s.Background(d.Colors.Grouped)).Children(func() {
-		ui.DynamicOn(n.Selected.Get, func(id string) {
-			outer, outerScroll := inset, scrolled
-			at := ui.NewScrollState()
-			inset, scrolled = d.Metrics.Toolbar, at
-			ui.Column().Style(fill).Children(func() { n.Content(id) })
-			inset, scrolled = outer, outerScroll
-
-			h := d.Metrics.Toolbar
-			over := s.Of(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0))
-			ui.Show(func() bool { return at.Y() > 1 }, func() {
-				ui.Box().Style(over, s.Height(h)).Material(glass.ScrollEdge{Hard: true})
-			}, nil)
-			bar := ui.Current().TitleBar()
-			ui.Row().DragWindow().Style(over, s.Height(h), s.Align(s.Center), s.Gap(10), s.Padding(func() s.Edges {
-				left := d.Metrics.Margin
-				if n.SidebarHidden.Get() {
-					left = bar.Get().Left + 12 // after the traffic lights
-				}
-				return s.Pad(0, bar.Get().Right+12, 0, left)
-			})).Children(func() {
-				ui.Show(n.SidebarHidden, func() { IconButton("sidebar.leading", "Show Sidebar", n.ToggleSidebar) }, nil)
-				ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-					ui.Text(func() string { return n.title(id) }).Style(s.FontSize(d.Type.Headline), s.FontWeight(s.Bold), s.SingleLine(true)).Role(ui.RoleHeading)
-					if n.Subtitle != nil {
-						Footnote(func() string { return n.Subtitle(id) }).Style(s.SingleLine(true))
-					}
-				})
-				if n.Tools != nil {
-					ToolGroup(func() { n.Tools(id) })
-				}
-			})
-		})
+	ui.Box().Style(fill, s.Background(Current().Colors.Grouped)).Children(func() {
+		if n.Steady {
+			n.page(n.Selected.Get)
+			return
+		}
+		ui.DynamicOn(n.Selected.Get, func(id string) { n.page(func() string { return id }) })
 	})
+}
+
+// page makes the content and the toolbar of the item id names.
+func (n *Navigation) page(id func() string) {
+	d := Current()
+	outer, bar := over, Toolbar{Height: d.Metrics.Toolbar, at: ui.NewSignal[*ui.ScrollState](nil)}
+	over = bar
+	ui.Column().Style(fill).Children(func() { n.Content(ui.Untrack(id)) })
+	over = outer
+
+	top := s.Of(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Height(bar.Height))
+	ui.Show(bar.scrolled, func() { ui.Box().Style(top).Material(glass.ScrollEdge{Hard: true}) }, nil)
+	title := ui.Current().TitleBar()
+	ui.Row().DragWindow().Style(top, s.Align(s.Center), s.Gap(10), s.Padding(func() s.Edges {
+		left := d.Metrics.Margin
+		if n.SidebarHidden.Get() {
+			left = title.Get().Left + 12 // after the traffic lights
+		}
+		return s.Pad(0, title.Get().Right+12, 0, left)
+	})).Children(func() {
+		ui.Show(n.SidebarHidden, func() { IconButton("sidebar.leading", "Show Sidebar", n.ToggleSidebar) }, nil)
+		ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+			ui.Text(func() string { return n.title(id()) }).Style(s.FontSize(d.Type.Headline), s.FontWeight(s.Bold), s.SingleLine(true)).Role(ui.RoleHeading)
+			if n.Subtitle != nil {
+				Footnote(func() string { return n.Subtitle(id()) }).Style(s.SingleLine(true))
+			}
+		})
+		n.tools(ui.Untrack(id))
+	})
+}
+
+func (n *Navigation) tools(id string) {
+	for _, group := range n.Tools {
+		ToolGroup(func() { group(id) })
+	}
 }
 
 func (n *Navigation) inspector() {
@@ -215,17 +229,15 @@ func (n *Navigation) stack() {
 				id := r.Param("id")
 				r.Title(func() string { return n.title(id) })
 				ui.Column().Style(fill, s.Background(d.Colors.Grouped)).Children(func() {
-					outer := inset
-					inset = 0
+					outer := over
+					over = Toolbar{}
 					if !system {
 						n.backBar(id)
 					}
 					n.Content(id)
-					inset = outer
-					if n.Tools != nil {
-						ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(16), s.Justify(s.Center)).Children(func() {
-							ToolGroup(func() { n.Tools(id) })
-						})
+					over = outer
+					if len(n.Tools) > 0 {
+						ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(16), s.Justify(s.Center), s.Gap(10)).Children(func() { n.tools(id) })
 					}
 				})
 			default:
@@ -240,7 +252,7 @@ func (n *Navigation) stack() {
 					ui.Dynamic(func() {
 						ui.Column().Style(s.Width(s.Fill), s.Gap(d.Metrics.Margin*1.1)).Children(func() {
 							for _, g := range n.Groups() {
-								Section(g.Title, func() { n.rows(g.Items) })
+								Section(g.Title, func() { n.rows(g) })
 							}
 						})
 					})
@@ -253,11 +265,22 @@ func (n *Navigation) stack() {
 	})
 }
 
-func (n *Navigation) rows(items []Item) {
-	for _, it := range items {
-		RowWith(RowOptions{Title: it.Label, Icon: it.Icon, Disclosure: true, OnClick: func() { n.Open(it.ID) }, Trailing: func() {
+func (n *Navigation) rows(g Group) {
+	if len(g.Items) == 0 && g.Empty != "" {
+		CustomRow(func() { Secondary(g.Empty) })
+	}
+	for _, it := range g.Items {
+		RowWith(RowOptions{Title: it.Label, Icon: it.Icon, Disclosure: true, OnClick: func() {
+			n.Open(it.ID)
+			if n.OnOpen != nil {
+				n.OnOpen(it.ID)
+			}
+		}, Trailing: func() {
 			if it.Badge != nil {
 				Secondary(it.Badge)
+			}
+			if it.Trailing != nil {
+				it.Trailing()
 			}
 		}})
 	}

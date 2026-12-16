@@ -5,22 +5,50 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// inset is the room a toolbar over the content takes at its top, while
-// Navigation makes the content, and scrolled where the content tells how
-// far it went under it.
-var (
-	inset    float32
-	scrolled *ui.ScrollState
-)
+// Toolbar is the toolbar over a content. Page, Form and Frame mind it; what
+// fills the window and scrolls by itself, as the messages of a chat, starts
+// Height below the top and gives itself to Scrolls.
+type Toolbar struct {
+	// Height is the room the toolbar takes, 0 where none is over the content.
+	Height float32
+	at     *ui.Signal[*ui.ScrollState]
+}
+
+// over is the toolbar of the content Navigation is making.
+var over Toolbar
+
+// ToolbarOver returns the toolbar over the content being made. Call it in
+// Navigation's Content itself, and use it in what is made later too.
+func ToolbarOver() Toolbar { return over }
+
+// Scrolls has the toolbar frost what is under it once el, a ScrollView or a
+// List, is scrolled, and el's scroll bar start below it.
+func (t Toolbar) Scrolls(el ui.Element) {
+	if t.at == nil {
+		return
+	}
+	at := ui.NewScrollState()
+	el.ScrollbarInsets(s.Pad(t.Height, 0, 0, 0)).TrackScroll(at)
+	t.at.Set(at)
+	ui.OnCleanup(func() {
+		if t.at.Peek() == at {
+			t.at.Set(nil)
+		}
+	})
+}
+
+// scrolled reports, tracked, whether content is under the toolbar.
+func (t Toolbar) scrolled() bool {
+	at := t.at.Get()
+	return at != nil && at.Y() > 1
+}
 
 // Page scrolls what fn makes, in a column with the platform's margins.
 func Page(fn func()) ui.Element {
 	m := Current().Metrics
 	el := ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0))
-	if inset > 0 {
-		el.ScrollbarInsets(s.Pad(inset, 0, 0, 0)).TrackScroll(scrolled)
-	}
-	top := inset + m.Margin*0.6
+	over.Scrolls(el)
+	top := over.Height + m.Margin*0.6
 	return el.Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(top, m.Margin, m.Margin*2, m.Margin)).Children(func() {
 			col := ui.Column().Style(s.Width(s.Fill), s.Gap(m.Margin*1.1))
@@ -35,7 +63,7 @@ func Page(fn func()) ui.Element {
 // Frame holds what fills the room of a window and scrolls itself, as a
 // List, a Table or a Tree, clear of the toolbar over it.
 func Frame(fn func()) ui.Element {
-	return ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Padding(inset, 10, 10)).Children(fn)
+	return ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Padding(over.Height, 10, 10)).Children(fn)
 }
 
 // Form is a Page of Sections, as settings are.

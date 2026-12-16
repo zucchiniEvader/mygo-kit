@@ -77,11 +77,22 @@ func IconButton(icon, label string, onClick func()) ui.Element {
 	if d.Touch {
 		ink = s.Palette.Text
 	}
-	size := d.Metrics.IconButton
+	return iconButton(icon, label, d.Metrics.IconButton, d.Metrics.Icon, Regular, ink, onClick)
+}
+
+// SmallIconButton is an IconButton beside small text, as in the header of a
+// list.
+func SmallIconButton(icon, label string, onClick func()) ui.Element {
+	m := Current().Metrics
+	return iconButton(icon, label, m.IconButton*0.8, m.Icon*0.72, Semibold, s.Palette.TextMuted, onClick)
+}
+
+func iconButton(icon, label string, size, glyph float32, weight Weight, ink s.Color, onClick func()) ui.Element {
+	d := Current()
 	return ui.ButtonBase().Label(label).Tooltip(label).OnClick(onClick).Style(
 		s.Width(size), s.Height(size), s.Radius(min(d.Metrics.ControlRadius, size/2)), s.NoShrink(true),
 		s.Hover(s.Background(d.Colors.FillHover)), s.Pressed(s.Background(d.Colors.FillPressed)),
-	).Children(func() { Icon(icon, d.Metrics.Icon, ink) })
+	).Children(func() { Icon(icon, glyph, ink, weight) })
 }
 
 // tick is the light tap phones give as a control changes.
@@ -93,20 +104,43 @@ func tick() {
 
 // MenuButton opens the system's menu, which menu fills.
 func MenuButton[V ui.StringValue](label V, menu func(m *ui.Menu)) ui.Element {
-	d := Current()
-	return popUp(text(label), s.Palette.Text, menu).Style(s.Background(d.Colors.Fill))
+	return MenuButtonWith(label, ButtonOptions{}, menu)
 }
 
-func popUp(say func() string, ink s.Color, menu func(m *ui.Menu)) ui.Element {
+// MenuButtonWith is MenuButton with options. A Plain one has no face, as in
+// a ToolGroup.
+func MenuButtonWith[V ui.StringValue](label V, o ButtonOptions, menu func(m *ui.Menu)) ui.Element {
+	d := Current()
+	el := popUp(text(label), o, s.Palette.Text, menu)
+	if o.Kind != Plain {
+		el.Style(s.Background(d.Colors.Fill))
+	}
+	return el
+}
+
+func popUp(say func() string, o ButtonOptions, ink s.Color, menu func(m *ui.Menu)) ui.Element {
 	d := Current()
 	h := d.Metrics.Control
-	return ui.ButtonBase().Menu(menu).Style(
+	if o.Large {
+		h = d.Metrics.ControlLarge
+	}
+	el := ui.ButtonBase().Menu(menu).Style(
 		s.Height(h), s.Padding(0, 10), s.Gap(5), s.Radius(min(d.Metrics.ControlRadius, h/2)), s.TextColor(ink),
 		s.Hover(s.Background(d.Colors.FillHover)), s.Pressed(s.Background(d.Colors.FillPressed)),
 	).Children(func() {
-		ui.Text(say).Style(s.SingleLine(true), s.MinWidth(0))
+		if o.Icon != "" {
+			Icon(o.Icon, d.Metrics.Icon, s.Palette.Accent)
+		}
+		name := ui.Text(say).Style(s.SingleLine(true), s.MinWidth(0))
+		if o.Fill {
+			name.Style(s.Grow(1))
+		}
 		Icon("chevron.up.chevron.down", d.Metrics.Icon*0.65, s.Palette.TextMuted, Semibold)
 	})
+	if o.Fill {
+		el.Style(s.Width(s.Fill))
+	}
+	return el
 }
 
 // Option is a choice of a Picker, Radios or Segments.
@@ -129,7 +163,7 @@ func labelOf[T comparable](options []Option[T], v T) string {
 func Picker[T comparable](label string, value *ui.Signal[T], options ...Option[T]) ui.Element {
 	d := Current()
 	say := func() string { return labelOf(options, value.Get()) }
-	el := popUp(say, s.Palette.Text, func(m *ui.Menu) {
+	el := popUp(say, ButtonOptions{}, s.Palette.Text, func(m *ui.Menu) {
 		for _, o := range options {
 			m.Item(o.Label).Checked(o.Value == value.Peek()).OnClick(func() { value.Set(o.Value) })
 		}

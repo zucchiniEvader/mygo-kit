@@ -104,16 +104,12 @@ func Banner(o BannerOptions) ui.Element {
 	return ui.Row().Role(ui.RoleStatus).Label(o.Message).Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.NoShrink(true),
 		s.MinHeight(d.Metrics.FormRow), s.Padding(6, 8, 6, 12), s.Radius(d.Metrics.CardRadius), s.Background(color.Alpha(0.12))).Children(func() {
 		Icon(icon, d.Metrics.Icon+2, color)
-		ui.Text(o.Message).Style(s.Grow(1), s.MinWidth(0))
+		ui.Text(o.Message).Selectable().Style(s.Grow(1), s.MinWidth(0))
 		if o.Action != "" {
 			ButtonWith(o.Action, ButtonOptions{Kind: Plain}, o.OnAction)
 		}
 		if o.OnClose != nil {
-			size := d.Metrics.IconButton * 0.8
-			ui.ButtonBase().Label("Close").OnClick(o.OnClose).Style(s.Width(size), s.Height(size), s.Radius(size/2), s.NoShrink(true),
-				s.Hover(s.Background(d.Colors.FillHover)), s.Pressed(s.Background(d.Colors.FillPressed))).Children(func() {
-				Icon("xmark", d.Metrics.Icon*0.65, s.Palette.TextMuted, Semibold)
-			})
+			SmallIconButton("xmark", "Close", o.OnClose)
 		}
 	})
 }

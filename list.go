@@ -111,20 +111,34 @@ type Item struct {
 	Icon string
 	// Badge says a count at the row's end while it is not empty.
 	Badge func() string
+	// Trailing makes what else is at the row's end, as a dot for a state.
+	Trailing func()
 }
 
 // Group is items under a title, which may be empty.
 type Group struct {
 	Title string
 	Items []Item
+	// Empty is what to say where there are no items.
+	Empty string
 }
 
 // SourceList chooses what the rest of the window shows, as Finder's
 // sidebar. It is one stop of Tab.
 func SourceList(label string, selected *ui.Signal[string], groups func() []Group) ui.Element {
+	return sourceList(label, selected, groups, nil)
+}
+
+func sourceList(label string, selected *ui.Signal[string], groups func() []Group, onOpen func(id string)) ui.Element {
 	d, c := Current(), newChoice()
 	m := d.Metrics
 	rows := map[string]ui.Element{}
+	open := func(id string) {
+		selected.Set(id)
+		if onOpen != nil {
+			onOpen(id)
+		}
+	}
 
 	list := ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).
 		Role(ui.RoleListBox).Label(label).Focusable().FocusRing(false)
@@ -162,7 +176,9 @@ func SourceList(label string, selected *ui.Signal[string], groups func() []Group
 		}
 		c.keyboard.Set(true)
 		id := ids[min(max(to, 0), len(ids)-1)]
-		selected.Set(id)
+		if id != selected.Peek() {
+			open(id)
+		}
 		if row, ok := rows[id]; ok && row.Valid() {
 			row.ScrollIntoView(ui.ScrollIntoViewOptions{})
 		}
@@ -186,7 +202,7 @@ func SourceList(label string, selected *ui.Signal[string], groups func() []Group
 			}),
 		).OnClick(func() {
 			c.keyboard.Set(false)
-			selected.Set(it.ID)
+			open(it.ID)
 		}).Children(func() {
 			quiet := func() s.Color {
 				if lit() {
@@ -206,6 +222,9 @@ func SourceList(label string, selected *ui.Signal[string], groups func() []Group
 			if it.Badge != nil {
 				ui.Text(it.Badge).Style(s.FontSize(d.Type.Footnote), s.TextColor(quiet))
 			}
+			if it.Trailing != nil {
+				it.Trailing()
+			}
 		})
 	}
 
@@ -221,6 +240,9 @@ func SourceList(label string, selected *ui.Signal[string], groups func() []Group
 						}
 						ui.Text(g.Title).Style(s.FontSize(d.Type.Footnote), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted),
 							s.Padding(top, 8, 4)).Role(ui.RoleHeading)
+					}
+					if len(g.Items) == 0 && g.Empty != "" {
+						Footnote(g.Empty).Style(s.Padding(6, 8))
 					}
 					for _, it := range g.Items {
 						item(it)

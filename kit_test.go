@@ -1,6 +1,7 @@
 package kit
 
 import (
+	"fmt"
 	"image"
 	"testing"
 	"time"
@@ -279,7 +280,7 @@ func navigation() *Navigation {
 	n := NewNavigation("Mail", ui.NewSignal("in box"), func() []Group {
 		return []Group{{Title: "Boxes", Items: []Item{{ID: "in box", Label: "Inbox"}, {ID: "sent/all", Label: "Sent"}}}}
 	}, func(id string) { Page(func() { Body("Showing " + id) }) })
-	n.Tools = func(string) { IconButton("plus", "Compose", func() {}) }
+	n.Tools = []func(string){func(string) { IconButton("plus", "Compose", func() {}) }}
 	n.Inspector = func(id string) { Body("About " + id) }
 	return n
 }
@@ -393,5 +394,89 @@ func TestAppearance(t *testing.T) {
 	tt.Advance(time.Second)
 	if !near(tt.Image(), at, s.Hex("#ffffff")) {
 		t.Error("not light")
+	}
+}
+
+// TestSteadyNavigation chooses items around a content that stays: a chat,
+// whose draft and focus do not go as another is opened.
+func TestSteadyNavigation(t *testing.T) {
+	Use(Lookup("darwin"))
+	t.Cleanup(func() { Use(nil) })
+	made, opened := 0, []string{}
+	draft, selected, empty := ui.NewSignal(""), ui.NewSignal("a"), ui.NewSignal(false)
+	var bar Toolbar
+	var list ui.Element
+	n := NewNavigation("Chats", selected, func() []Group {
+		if empty.Get() {
+			return []Group{{Empty: "No Chats"}}
+		}
+		return []Group{{Items: []Item{{ID: "a", Label: "First"}, {ID: "b", Label: "Second", Trailing: func() { Caption("busy") }}}}}
+	}, func(string) {
+		made++
+		bar = ToolbarOver()
+		// Made later than the content, and gone while there is nothing.
+		ui.Show(func() bool { return !empty.Get() }, func() {
+			list = ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
+				Body(func() string { return "Chat " + selected.Get() })
+				ui.Box().Style(s.Height(3000), s.NoShrink(true))
+			})
+			bar.Scrolls(list)
+		}, nil)
+		TextField(draft, "Message")
+	})
+	n.Steady = true
+	n.PageTitle = func(id string) string { return "About " + id }
+	n.OnOpen = func(id string) { opened = append(opened, id) }
+	n.Tools = []func(string){
+		func(string) {
+			MenuButtonWith("Model", ButtonOptions{Kind: Plain, Icon: "plus"}, func(m *ui.Menu) { m.Item("Best") })
+		},
+		func(string) { SmallIconButton("plus", "New", func() {}) },
+	}
+	tt := show(t, 1000, 700, n.View)
+	if !tt.HasText("busy") {
+		t.Error("the item's trailing part is missing")
+	}
+	if bar.Height != Current().Metrics.Toolbar || bar.scrolled() {
+		t.Errorf("toolbar of %v, scrolled %v", bar.Height, bar.scrolled())
+	}
+
+	if err := tt.Focus("Message"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("Hel")
+	selected.Set("b") // as the app does, which is no choice of the user's
+	tt.Advance(time.Second)
+	tt.Type("lo")
+	if draft.Peek() != "Hello" || made != 1 || len(opened) != 0 {
+		t.Errorf("draft %q, content made %d times, opened %v", draft.Peek(), made, opened)
+	}
+	if !tt.HasText("Chat b") || !tt.HasText("About b") {
+		t.Errorf("did not follow the choice: %v", tt.Texts())
+	}
+
+	click(t, tt, "Second") // chosen already
+	click(t, tt, "First")
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyDown) // at the end
+	if got := fmt.Sprint(opened); got != "[b a b]" {
+		t.Errorf("opened %v, want [b a b]", got)
+	}
+
+	list.ScrollTo(0, 400)
+	tt.Advance(time.Second)
+	if !bar.scrolled() {
+		t.Error("the toolbar does not know of what is under it")
+	}
+	empty.Set(true)
+	tt.Advance(time.Second)
+	if bar.scrolled() {
+		t.Error("the toolbar frosts a list that went")
+	}
+	if !tt.HasText("No Chats") {
+		t.Error("an empty group says nothing")
+	}
+	if got := tt.Untracked(); len(got) > 0 {
+		t.Errorf("untracked reads: %v", got)
 	}
 }
