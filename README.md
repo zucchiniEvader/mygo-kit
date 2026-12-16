@@ -79,3 +79,7 @@ KIT_DESIGN=ios go run ./examples/gallery      # iOS's look in a Mac window
 go tool mygo dev -platform ios examples/gallery
 KIT_SHOTS=/some/folder go test ./examples/gallery/gallery   # every page as a picture
 ```
+
+## License
+
+[MIT](LICENSE)
