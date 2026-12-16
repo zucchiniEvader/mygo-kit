@@ -42,7 +42,7 @@ On macOS give the window `TitleBarStyle: mygo.TitleBarHiddenInset` and
 | Input | `TextField`, `SecureField`, `SearchField`, `TextArea`, `Stepper`, `Slider`, `Toggle`, `Checkbox`, `Radios`, `Choices` and `CheckRow` (options that are rows), `Composer` (the field of a chat) |
 | Lists | `SourceList` (its `Group`s can be folders that collapse, with buttons and a menu), `SidebarButton`, `List`, `Table`, `Tree` |
 | Overlays | `Sheet`, `Confirm`, `Popover`, `Notify` |
-| Content | `Form`, `Page`, `Frame`, `Section`, `Row`, `ValueRow`, `CustomRow`, `Card`, `Badge`, `Progress`, `Spinner`, `Empty`, `Banner`, `Divider`, `Disclosure`, `CodeBox`, `Dot`, `Icon`, text styles |
+| Content | `Form`, `Page`, `Frame`, `Chat` (rows that follow their end, under a `Composer`), `Section`, `Row`, `ValueRow`, `CustomRow`, `Card`, `Badge`, `Progress`, `Spinner`, `Empty`, `Banner`, `Divider`, `Disclosure`, `CodeBox`, `Dot`, `Icon`, text styles |
 
 `Form` and `Page` scroll what they hold. A `List`, `Table` or `Tree` scrolls
 itself: put it in a `Frame`.
@@ -54,6 +54,19 @@ content stays, as a chat with a message being typed, set `Steady`, and follow
 
 In every list the chosen row shows in the accent only while the keyboard moves
 the choice; chosen with the pointer it is gray, with or without the focus.
+
+## Languages
+
+What the kit says itself, as "Done" or "Hide Sidebar", is in the language the
+app shows, in English, Simplified and Traditional Chinese and Japanese so far.
+The languages are those of the app's own
+[catalogs](https://github.com/egoist/mygo/blob/main/docs/i18n.md), which can
+change a message of the kit or bring another language, with the keys of
+[`locales/en.json`](locales/en.json):
+
+```json
+{ "kit.done": "Fertig", "kit.hideSidebar": "Seitenleiste ausblenden" }
+```
 
 ## Another platform
 

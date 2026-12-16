@@ -1,0 +1,17 @@
+{
+  "@@locale": "ja",
+  "back": "戻る",
+  "cancel": "キャンセル",
+  "close": "閉じる",
+  "decrease": "{label}を減らす",
+  "done": "完了",
+  "hideInspector": "インスペクタを隠す",
+  "hideSidebar": "サイドバーを隠す",
+  "increase": "{label}を増やす",
+  "message": "メッセージ",
+  "send": "送信",
+  "sendKeys": "送信（{keys}）",
+  "settings": "設定",
+  "showSidebar": "サイドバーを表示",
+  "stop": "停止"
+}

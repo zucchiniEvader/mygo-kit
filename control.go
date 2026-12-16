@@ -155,8 +155,8 @@ func Stepper(value *ui.Signal[float64], lo, hi, step float64, label string) ui.E
 	if !d.Touch {
 		return ui.Stepper(value, lo, hi, step).Label(label)
 	}
-	half := func(icon, name string, by float64, end func(v float64) bool) {
-		ui.ButtonBase().Label(name+" "+label).Disabled(func() bool { return end(value.Get()) }).
+	half := func(icon, word string, by float64, end func(v float64) bool) {
+		ui.ButtonBase().Label(sayWith(word, "label", label)).Disabled(func() bool { return end(value.Get()) }).
 			Style(s.Width(47), s.Height(32), s.Pressed(s.Background(d.Colors.FillPressed))).
 			OnClick(func() { value.Set(min(max(value.Peek()+by, lo), hi)); tick() }).
 			Children(func() { Icon(icon, 15, s.Palette.Text, Medium) })
@@ -164,9 +164,9 @@ func Stepper(value *ui.Signal[float64], lo, hi, step float64, label string) ui.E
 	return ui.Row().Role(ui.RoleGroup).Label(label).
 		Style(s.Radius(16), s.Background(d.Colors.Fill), s.Overflow(s.Clip), s.NoShrink(true), s.Align(s.Center)).
 		Children(func() {
-			half("minus", "Decrease", -step, func(v float64) bool { return v <= lo })
+			half("minus", "decrease", -step, func(v float64) bool { return v <= lo })
 			ui.Box().Style(s.Width(1), s.Height(18), s.Background(s.Palette.Border))
-			half("plus", "Increase", step, func(v float64) bool { return v >= hi })
+			half("plus", "increase", step, func(v float64) bool { return v >= hi })
 		})
 }
 

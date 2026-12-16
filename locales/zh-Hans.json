@@ -1,0 +1,17 @@
+{
+  "@@locale": "zh-Hans",
+  "back": "返回",
+  "cancel": "取消",
+  "close": "关闭",
+  "decrease": "减小{label}",
+  "done": "完成",
+  "hideInspector": "隐藏检查器",
+  "hideSidebar": "隐藏边栏",
+  "increase": "增大{label}",
+  "message": "消息",
+  "send": "发送",
+  "sendKeys": "发送（{keys}）",
+  "settings": "设置",
+  "showSidebar": "显示边栏",
+  "stop": "停止"
+}

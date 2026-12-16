@@ -49,27 +49,37 @@ func CodeBox[V ui.StringValue](label string, v V) ui.Element {
 }
 
 // Disclosure shows what fn makes while open, below a line that opens and
-// closes it.
+// closes it. In a row of a Chat it grows down, its line staying in place.
 func Disclosure(label string, open *ui.Signal[bool], fn func()) ui.Element {
 	d := Current()
+	var el ui.Element
 	if !d.Touch {
-		return ui.Collapsible(label, open, fn)
-	}
-	return ui.Column().Style(s.Width(s.Fill), s.NoShrink(true)).Children(func() {
-		parts := ui.CollapsibleBase(open)
-		parts.Trigger.Label(label).Style(s.Width(s.Fill), s.MinHeight(d.Metrics.SidebarRow), s.Align(s.Center), s.Gap(8), s.Pressed(s.Opacity(0.5))).Children(func() {
-			ui.Text(label).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true))
-			ui.Show(open, func() {
-				Icon("chevron.down", d.Metrics.Icon*0.7, s.Palette.Accent, Semibold)
-			}, func() {
-				Icon("chevron.right", d.Metrics.Icon*0.7, s.Palette.Accent, Semibold)
+		el = ui.Collapsible(label, open, fn)
+	} else {
+		el = ui.Column().Style(s.Width(s.Fill), s.NoShrink(true)).Children(func() {
+			parts := ui.CollapsibleBase(open)
+			parts.Trigger.Label(label).Style(s.Width(s.Fill), s.MinHeight(d.Metrics.SidebarRow), s.Align(s.Center), s.Gap(8), s.Pressed(s.Opacity(0.5))).Children(func() {
+				ui.Text(label).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+				ui.Show(open, func() {
+					Icon("chevron.down", d.Metrics.Icon*0.7, s.Palette.Accent, Semibold)
+				}, func() {
+					Icon("chevron.right", d.Metrics.Icon*0.7, s.Palette.Accent, Semibold)
+				})
+			})
+			parts.Panel(func(panel ui.Element) {
+				panel.Style(s.Width(s.Fill), s.Gap(8), s.Padding(4, 0, 8))
+				fn()
 			})
 		})
-		parts.Panel(func(panel ui.Element) {
-			panel.Style(s.Width(s.Fill), s.Gap(8), s.Padding(4, 0, 8))
-			fn()
-		})
+	}
+	was := open.Peek()
+	ui.Watch(open.Get, func(now, _ bool) {
+		if now != was {
+			was = now
+			holdPlaceAt(el)
+		}
 	})
+	return el
 }
 
 // Progress is how much of something is done, from 0 to 1; a negative value
@@ -154,7 +164,7 @@ func Banner(o BannerOptions) ui.Element {
 			ButtonWith(o.Action, ButtonOptions{Kind: Plain}, o.OnAction)
 		}
 		if o.OnClose != nil {
-			SmallIconButton("xmark", "Close", o.OnClose)
+			SmallIconButton("xmark", say("close"), o.OnClose)
 		}
 	})
 }

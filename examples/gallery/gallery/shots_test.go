@@ -11,7 +11,7 @@ import (
 	kit "github.com/zucchiniEvader/mygo-kit"
 )
 
-var pages = []string{"buttons", "inputs", "selection", "table", "tree", "display", "empty", "overlays"}
+var pages = []string{"buttons", "inputs", "selection", "chat", "table", "tree", "display", "empty", "overlays"}
 
 func open(t *testing.T, design, page string, w, h float32, dark bool) (*App, *ui.Tester) {
 	t.Helper()
@@ -56,6 +56,21 @@ func TestPages(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+// TestLanguages has the kit say its own words in each language.
+func TestLanguages(t *testing.T) {
+	for tag, send := range map[string]string{"en": "Send", "zh-Hans": "发送", "zh-Hant": "傳送", "ja": "送信"} {
+		t.Run(tag, func(t *testing.T) {
+			_, tt := open(t, "darwin", "chat", 980, 640, false)
+			tt.SetLocale(tag)
+			tt.Advance(time.Second)
+			if _, ok := tt.Find(send); !ok {
+				t.Errorf("no %q", send)
+			}
+			tt.SetLocale("")
+		})
 	}
 }
 

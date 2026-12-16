@@ -5,12 +5,15 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Toolbar is the toolbar over a content. Page, Form and Frame mind it; what
-// fills the window and scrolls by itself, as the messages of a chat, starts
-// Height below the top and gives itself to Scrolls.
+// Toolbar is the toolbar over a content. Page, Form, Frame and Chat mind it;
+// what else fills the window and scrolls by itself starts Height below the
+// top and gives itself to Scrolls.
 type Toolbar struct {
 	// Height is the room the toolbar takes, 0 where none is over the content.
 	Height float32
+	// Below is the room the buttons at the bottom of a phone take, 0 where
+	// there are none.
+	Below float32
 	// under says content is scrolled under it.
 	under *ui.Signal[bool]
 }
@@ -41,7 +44,7 @@ func Page(fn func()) ui.Element {
 	over.Scrolls(el)
 	top := over.Height + m.Margin*0.6
 	return el.Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(top, m.Margin, m.Margin*2, m.Margin)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(top, m.Margin, m.Margin*2+over.Below, m.Margin)).Children(func() {
 			col := ui.Column().Style(s.Width(s.Fill), s.Gap(m.Margin*1.1))
 			if m.FormWidth > 0 {
 				col.Style(s.MaxWidth(m.FormWidth))
@@ -54,7 +57,7 @@ func Page(fn func()) ui.Element {
 // Frame holds what fills the room of a window and scrolls itself, as a
 // List, a Table or a Tree, clear of the toolbar over it.
 func Frame(fn func()) ui.Element {
-	return ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Padding(over.Height, 10, 10)).Children(fn)
+	return ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Padding(over.Height, 10, 10+over.Below)).Children(fn)
 }
 
 // Form is a Page of Sections, as settings are.

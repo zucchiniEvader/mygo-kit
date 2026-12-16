@@ -1,0 +1,59 @@
+{
+  "@@locale": "en",
+  "back": "Back",
+  "@back": {
+    "description": "The button of a page that goes to the one before."
+  },
+  "cancel": "Cancel",
+  "@cancel": {
+    "description": "The button that leaves a question without doing what it asks."
+  },
+  "close": "Close",
+  "@close": {
+    "description": "The button that takes a banner away."
+  },
+  "decrease": "Decrease {label}",
+  "@decrease": {
+    "description": "Names the button of a stepper that makes a number, which label names, smaller."
+  },
+  "done": "Done",
+  "@done": {
+    "description": "The button that closes a sheet."
+  },
+  "hideInspector": "Hide Inspector",
+  "@hideInspector": {
+    "description": "The button that hides the panel at the end of a window."
+  },
+  "hideSidebar": "Hide Sidebar",
+  "@hideSidebar": {
+    "description": "The button that hides the sidebar of a window."
+  },
+  "increase": "Increase {label}",
+  "@increase": {
+    "description": "Names the button of a stepper that makes a number, which label names, bigger."
+  },
+  "message": "Message",
+  "@message": {
+    "description": "Names the field a message is written in."
+  },
+  "send": "Send",
+  "@send": {
+    "description": "The button that sends a message."
+  },
+  "sendKeys": "Send ({keys})",
+  "@sendKeys": {
+    "description": "The tip of the button that sends a message, with the keys that do."
+  },
+  "settings": "Settings",
+  "@settings": {
+    "description": "Names the tabs of the settings window."
+  },
+  "showSidebar": "Show Sidebar",
+  "@showSidebar": {
+    "description": "The button that shows the sidebar of a window."
+  },
+  "stop": "Stop",
+  "@stop": {
+    "description": "The button that stops the answer to a message."
+  }
+}

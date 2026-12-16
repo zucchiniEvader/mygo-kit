@@ -1,0 +1,17 @@
+{
+  "@@locale": "zh-Hant",
+  "back": "返回",
+  "cancel": "取消",
+  "close": "關閉",
+  "decrease": "減少{label}",
+  "done": "完成",
+  "hideInspector": "隱藏檢閱器",
+  "hideSidebar": "隱藏側邊欄",
+  "increase": "增加{label}",
+  "message": "訊息",
+  "send": "傳送",
+  "sendKeys": "傳送（{keys}）",
+  "settings": "設定",
+  "showSidebar": "顯示側邊欄",
+  "stop": "停止"
+}

@@ -148,7 +148,7 @@ func (n *Navigation) sidebar() {
 	ui.Column().Style(pane()).Children(func() {
 		// On macOS the traffic lights sit over the start of this row.
 		ui.Row().DragWindow().Style(s.Width(s.Fill), s.Height(m.Toolbar), s.Padding(0, 12), s.Align(s.Center), s.Justify(s.End), s.NoShrink(true)).Children(func() {
-			IconButton("sidebar.leading", "Hide Sidebar", n.ToggleSidebar)
+			IconButton("sidebar.leading", say("hideSidebar"), n.ToggleSidebar)
 		})
 		if n.SidebarTop != nil {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(0, 10, 2), s.NoShrink(true)).Children(n.SidebarTop)
@@ -191,7 +191,7 @@ func (n *Navigation) page(id func() string) {
 	})).Children(func() {
 		ui.Show(n.SidebarHidden, func() {
 			ui.Row().Style(s.Gap(2), s.NoShrink(true)).Children(func() {
-				IconButton("sidebar.leading", "Show Sidebar", n.ToggleSidebar)
+				IconButton("sidebar.leading", say("showSidebar"), n.ToggleSidebar)
 				if n.HiddenTools != nil {
 					n.HiddenTools()
 				}
@@ -217,7 +217,7 @@ func (n *Navigation) inspector() {
 	d := Current()
 	ui.Column().Style(pane()).Children(func() {
 		ui.Row().DragWindow().Style(s.Width(s.Fill), s.Height(d.Metrics.Toolbar), s.Padding(0, 12), s.Align(s.Center), s.Justify(s.End), s.NoShrink(true)).Children(func() {
-			IconButton("sidebar.trailing", "Hide Inspector", func() { n.InspectorShown.Set(false) })
+			IconButton("sidebar.trailing", say("hideInspector"), func() { n.InspectorShown.Set(false) })
 		})
 		ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(0, 14, 14), s.Gap(16)).Children(func() {
@@ -226,6 +226,9 @@ func (n *Navigation) inspector() {
 		})
 	})
 }
+
+// toolsUp is how far a phone's tools are from the bottom.
+const toolsUp = 16
 
 // stack is the navigation of a phone.
 func (n *Navigation) stack() {
@@ -241,13 +244,16 @@ func (n *Navigation) stack() {
 				ui.Column().Style(fill, s.Background(d.Colors.Grouped)).Children(func() {
 					outer := over
 					over = Toolbar{}
+					if len(n.Tools) > 0 {
+						over.Below = toolsUp + d.Metrics.IconButton + 8
+					}
 					if !system {
 						n.backBar(id)
 					}
 					n.Content(id)
 					over = outer
 					if len(n.Tools) > 0 {
-						ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(16), s.Justify(s.Center), s.Gap(10)).Children(func() { n.tools(id) })
+						ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(toolsUp), s.Justify(s.Center), s.Gap(10)).Children(func() { n.tools(id) })
 					}
 				})
 			default:
@@ -306,7 +312,7 @@ func (n *Navigation) backBar(id string) {
 	d := Current()
 	ui.Row().Style(s.Width(s.Fill), s.Height(d.Metrics.Toolbar), s.Align(s.Center), s.NoShrink(true),
 		s.Padding(0, 8)).Children(func() {
-		IconButton("chevron.left", "Back", n.router.Back)
+		IconButton("chevron.left", say("back"), n.router.Back)
 		ui.Text(func() string { return n.title(id) }).Style(s.Grow(1), s.TextAlign(s.Center), s.SingleLine(true), s.FontSize(d.Type.Headline), s.FontWeight(s.Semibold)).Role(ui.RoleHeading)
 		ui.Box().Style(s.Width(d.Metrics.IconButton))
 	})
@@ -352,7 +358,7 @@ func Settings(selected *ui.Signal[string], panes ...Pane) ui.Element {
 	}
 	return ui.Column().Style(fill, s.Background(d.Colors.Grouped)).Children(func() {
 		ui.Row().DragWindow().Style(s.Width(s.Fill), s.Justify(s.Center), s.Padding(34, 12, 8), s.NoShrink(true)).Children(func() {
-			ui.Row().Role(ui.RoleTabList).Label("Settings").FocusGroup(ui.Horizontal).Style(s.Gap(4)).Children(func() {
+			ui.Row().Role(ui.RoleTabList).Label(say("settings")).FocusGroup(ui.Horizontal).Style(s.Gap(4)).Children(func() {
 				for _, p := range panes {
 					chosen := func() bool { return selected.Get() == p.ID }
 					ui.Column().Role(ui.RoleTab).Label(p.Label).AccessSelected(chosen).Focusable().

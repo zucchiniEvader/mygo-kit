@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/i18n"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	kit "github.com/zucchiniEvader/mygo-kit"
@@ -29,6 +30,8 @@ type App struct {
 	ctx *ui.Context
 
 	details, answering                                                 *ui.Signal[bool]
+	said                                                               *ui.Signal[[]*says]
+	language                                                           *ui.Signal[string]
 	message, release                                                   *ui.Signal[string]
 	wifi, sync, check, check2, sheet, confirm, remove, popover, banner *ui.Signal[bool]
 	name, password, query, notes, fileID, tableID, settings            *ui.Signal[string]
@@ -42,6 +45,7 @@ type App struct {
 func New() *App {
 	a := &App{
 		Page: ui.NewSignal("buttons"), Appearance: ui.NewSignal(kit.Automatic),
+		said: ui.NewSignalFunc([]*says{}, nil), language: ui.NewSignal(""),
 		details: ui.NewSignal(true), answering: ui.NewSignal(false), message: ui.NewSignal(""), release: ui.NewSignal("merge"),
 		wifi: ui.NewSignal(true), sync: ui.NewSignal(false), check: ui.NewSignal(true), check2: ui.NewSignal(false),
 		sheet: ui.NewSignal(false), confirm: ui.NewSignal(false), remove: ui.NewSignal(false), popover: ui.NewSignal(false), banner: ui.NewSignal(true),
@@ -50,6 +54,9 @@ func New() *App {
 		volume: ui.NewSignal(0.6), count: ui.NewSignal(3.0),
 		view: ui.NewSignal("list"), quality: ui.NewSignal("high"), when: ui.NewSignal("daily"),
 		clicks: ui.NewSignal(0), order: ui.NewSignal(ui.SortOrder{Column: "Name"}),
+	}
+	for i := range 8 {
+		a.say(i%2 == 0, []string{"Does it follow the end?", "It does, until you scroll away from it."}[i%2])
 	}
 	a.Nav = kit.NewNavigation("Components", a.Page, a.groups, a.content)
 	a.Nav.Subtitle = func(string) string { return "mygo-kit" }
@@ -85,6 +92,7 @@ func (a *App) groups() []kit.Group {
 			{ID: "selection", Label: "Selection", Icon: "switch.2"},
 		}},
 		{Title: "Content", Items: []kit.Item{
+			{ID: "chat", Label: "Chat", Icon: "bubble.left.and.bubble.right"},
 			{ID: "table", Label: "Table", Icon: "tablecells"},
 			{ID: "tree", Label: "Tree", Icon: "folder"},
 			{ID: "display", Label: "Display", Icon: "chart.bar"},
@@ -137,6 +145,8 @@ func (a *App) content(id string) {
 		kit.Form(a.inputs)
 	case "selection":
 		kit.Form(a.selection)
+	case "chat":
+		a.chat()
 	case "table":
 		kit.Frame(a.table)
 	case "tree":
@@ -150,6 +160,45 @@ func (a *App) content(id string) {
 	case "overlays":
 		kit.Form(a.launchers)
 	}
+}
+
+// says is a message of the chat.
+type says struct {
+	id   int
+	mine bool
+	text string
+	open *ui.Signal[bool]
+}
+
+func (a *App) say(mine bool, text string) {
+	a.said.Set(append(slices.Clip(a.said.Peek()), &says{len(a.said.Peek()), mine, text, ui.NewSignal(false)}))
+}
+
+func (a *App) chat() {
+	kit.Chat(a.said, func(m *says) int { return m.id }, func(m *says) {
+		if m.mine {
+			ui.Row().Style(s.Width(s.Fill), s.Justify(s.End)).Children(func() {
+				ui.Box().Style(s.Padding(8, 14), s.Radius(17), s.Background(kit.Current().Colors.Card), s.MaxWidth(s.Percent(80))).Children(func() { kit.Body(m.text) })
+			})
+			return
+		}
+		kit.Body(m.text)
+		kit.Disclosure("Details", m.open, func() { kit.CodeBox("Command", "go test ./...") })
+	}, kit.ChatOptions{
+		Empty: func() {
+			kit.Empty(kit.EmptyOptions{Icon: "bubble.left.and.bubble.right", Title: "No Messages", Message: "Write one to begin."}).Style(s.Grow(0))
+		},
+		Foot: func() {
+			kit.Composer(a.message, kit.ComposerOptions{
+				Placeholder: func() string { return "Write a message…" },
+				OnSend: func() {
+					a.say(true, a.message.Peek())
+					a.message.Set("")
+					a.say(false, fmt.Sprintf("That was message %d.", len(a.said.Peek())/2+1))
+				},
+			})
+		},
+	})
 }
 
 func (a *App) buttons() {
@@ -408,6 +457,19 @@ func (a *App) Settings() {
 				kit.Row("Appearance", func() {
 					kit.Picker("Appearance", a.Appearance, kit.Option[kit.Appearance]{Value: kit.Automatic, Label: "Automatic"},
 						kit.Option[kit.Appearance]{Value: kit.Light, Label: "Light"}, kit.Option[kit.Appearance]{Value: kit.Dark, Label: "Dark"})
+				})
+				kit.Row("Language", func() {
+					all := []kit.Option[string]{{Value: "", Label: "System"}}
+					for _, tag := range mygo.App.Languages() {
+						all = append(all, kit.Option[string]{Value: tag, Label: i18n.Autonym(tag)})
+					}
+					a.language.Set(mygo.App.ChosenLocale())
+					kit.Picker("Language", a.language, all...)
+					ui.Watch(a.language.Get, func(tag, _ string) {
+						if tag != mygo.App.ChosenLocale() {
+							mygo.App.SetLocale(tag)
+						}
+					})
 				})
 				kit.Row("Show line numbers", func() { kit.Toggle(a.check, "Show line numbers") })
 			})

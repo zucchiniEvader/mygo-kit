@@ -9,7 +9,7 @@ import (
 
 // ComposerOptions are what is around the text of a Composer.
 type ComposerOptions struct {
-	// Label names the field for assistive technology, "Message" when empty.
+	// Label names the field for assistive technology, the kit's word for a message when empty.
 	Label string
 	// Placeholder says what to write while there is nothing.
 	Placeholder func() string
@@ -38,7 +38,7 @@ func Composer(message *ui.Signal[string], o ComposerOptions) *ui.TextAreaElement
 	d := Current()
 	radius := d.Metrics.Control/2 + edge // the round button lies in the corner
 	if o.Label == "" {
-		o.Label = "Message"
+		o.Label = say("message")
 	}
 	busy := func() bool { return o.Busy != nil && o.Busy() }
 	blank := func() bool { return strings.TrimSpace(message.Get()) == "" }
@@ -71,14 +71,10 @@ func Composer(message *ui.Signal[string], o ComposerOptions) *ui.TextAreaElement
 					o.Tools()
 				}
 				ui.Box().Style(s.Grow(1))
-				ui.Show(busy, func() { RoundButton("stop.fill", "Stop", o.OnStop) }, func() {
-					el := RoundButton("arrow.up", "Send", send).Disabled(blank)
-					switch {
-					case d.Touch:
-					case ui.Cmd == ui.Super:
-						el.Tooltip("Send (⌘↩)")
-					default:
-						el.Tooltip("Send (Ctrl+Enter)")
+				ui.Show(busy, func() { RoundButton("stop.fill", say("stop"), o.OnStop) }, func() {
+					el := RoundButton("arrow.up", say("send"), send).Disabled(blank)
+					if !d.Touch {
+						el.Tooltip(sayWith("sendKeys", "keys", ui.ShortcutText(ui.Cmd, ui.KeyEnter)))
 					}
 				})
 			})

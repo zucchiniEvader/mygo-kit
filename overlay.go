@@ -43,7 +43,7 @@ func Sheet(open *ui.Signal[bool], o SheetOptions, content func()) {
 		return
 	}
 	if o.Done == "" {
-		o.Done = "Done"
+		o.Done = say("done")
 	}
 	done := func() {
 		open.Set(false)
@@ -105,7 +105,7 @@ func Confirm(open *ui.Signal[bool], o ConfirmOptions) {
 		return
 	}
 	if o.Cancel == "" {
-		o.Cancel = "Cancel"
+		o.Cancel = say("cancel")
 	}
 	w, pad := float32(280), float32(16)
 	if d.Touch {
