@@ -1,0 +1,72 @@
+# mygo-kit
+
+Components for [MyGo](https://github.com/egoist/mygo)'s native UI that look
+and behave as the platform's own. Complete for **macOS** and **iOS / iPadOS**;
+Windows and Android run on the same components with starting measures and
+colors of their own, and can be taken further without changing a component.
+
+## Use
+
+```go
+import kit "mygo-kit"
+
+nav := kit.NewNavigation("Notes", selected, groups, content) // once, in the app's state
+
+func view() {
+	kit.Setup() // theme, material, tooltips and notices of the window
+	nav.View()  // split view on Mac and iPad, UIKit's stack on iPhone
+}
+
+func content(id string) {
+	kit.Form(func() {
+		kit.Section("Sync", func() {
+			kit.Row("iCloud", func() { kit.Toggle(app.sync, "iCloud") })
+		})
+	})
+}
+```
+
+On macOS give the window `TitleBarStyle: mygo.TitleBarHiddenInset` and
+`Vibrancy: mygo.VibrancySidebar`, as `examples/gallery/main.go` does.
+
+## Components
+
+| | |
+|---|---|
+| Window | `Navigation` (sidebar, toolbar, inspector), `Settings`, `ToolGroup` |
+| Buttons | `Button`, `ButtonWith`, `IconButton`, `MenuButton`, `Picker`, `Segments` |
+| Input | `TextField`, `SecureField`, `SearchField`, `TextArea`, `Stepper`, `Slider`, `Toggle`, `Checkbox`, `Radios` |
+| Lists | `SourceList`, `List`, `Table`, `Tree` |
+| Overlays | `Sheet`, `Confirm`, `Popover`, `Notify` |
+| Content | `Form`, `Page`, `Frame`, `Section`, `Row`, `ValueRow`, `CustomRow`, `Card`, `Badge`, `Progress`, `Spinner`, `Empty`, `Banner`, `Divider`, `Icon`, text styles |
+
+`Form` and `Page` scroll what they hold. A `List`, `Table` or `Tree` scrolls
+itself: put it in a `Frame`.
+
+In every list the chosen row shows in the accent only while the keyboard moves
+the choice; chosen with the pointer it is gray, with or without the focus.
+
+## Another platform
+
+A platform is a `Design`: themes, colors, measures, type sizes, and `Parts`,
+functions that replace a component whose shape differs. Components never ask
+which system they run on.
+
+```go
+d := *kit.Lookup("windows")
+d.Metrics.Control = 32
+d.Parts.Toggle = func(on *ui.Signal[bool], label string) ui.Element { … }
+kit.Register(&d)
+```
+
+Icons are SF Symbols by name. Other systems have none: give `RegisterIcon` an
+SVG for each name the app uses (the kit brings those it uses itself).
+
+## Gallery
+
+```sh
+go run ./examples/gallery
+KIT_DESIGN=ios go run ./examples/gallery      # iOS's look in a Mac window
+go tool mygo dev -platform ios examples/gallery
+KIT_SHOTS=/some/folder go test ./examples/gallery/gallery   # every page as a picture
+```

@@ -1,0 +1,341 @@
+package kit
+
+import (
+	"net/url"
+
+	"github.com/egoist/mygo/plugins/glass"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+// Navigation is the frame of a window: a sidebar choosing what the rest
+// shows. Where there is room it is a split view, with a toolbar over the
+// content and an inspector at its end; on a phone, the sidebar is a list
+// whose rows go to a page, on the system's own stack of screens. Make it
+// once, in the app's state, and call View in the window's view.
+type Navigation struct {
+	// Title heads the list on a phone, and names the sidebar.
+	Title string
+	// Selected is the ID of the item chosen.
+	Selected *ui.Signal[string]
+	// Groups are the sidebar's items. It is tracked.
+	Groups func() []Group
+	// Content makes what an item shows, usually a Form or a Page.
+	Content func(id string)
+	// PageTitle names what an item shows, its Label by default.
+	PageTitle func(id string) string
+	// Subtitle goes under the title in a toolbar.
+	Subtitle func(id string) string
+	// Tools make an item's buttons: at the end of the toolbar, or in a bar
+	// at the bottom of a phone.
+	Tools func(id string)
+	// SidebarTop and SidebarBottom stay in place over and under the items.
+	SidebarTop, SidebarBottom func()
+	// Inspector makes the panel about what is chosen, which Tools or a menu
+	// show by InspectorShown. Phones have none: use a Sheet.
+	Inspector      func(id string)
+	InspectorShown *ui.Signal[bool]
+
+	SidebarHidden                *ui.Signal[bool]
+	SidebarWidth, InspectorWidth *ui.Signal[float32]
+
+	router *ui.Router
+}
+
+// NewNavigation returns a Navigation that shows the item selected names.
+func NewNavigation(title string, selected *ui.Signal[string], groups func() []Group, content func(id string)) *Navigation {
+	return &Navigation{
+		Title: title, Selected: selected, Groups: groups, Content: content,
+		InspectorShown: ui.NewSignal(false), SidebarHidden: ui.NewSignal(false),
+		SidebarWidth: ui.NewSignal[float32](230), InspectorWidth: ui.NewSignal[float32](260),
+		router: ui.NewRouter("/"),
+	}
+}
+
+// ToggleSidebar shows or hides the sidebar.
+func (n *Navigation) ToggleSidebar() { n.SidebarHidden.Set(!n.SidebarHidden.Peek()) }
+
+// Open shows an item, on a phone as a page over the list.
+func (n *Navigation) Open(id string) {
+	n.Selected.Set(id)
+	if n.router.Path() != "/" {
+		n.router.Replace(itemPath(id))
+	} else {
+		n.router.Push(itemPath(id))
+	}
+}
+
+func itemPath(id string) string { return "/item/" + url.PathEscape(id) }
+
+func (n *Navigation) title(id string) string {
+	if n.PageTitle != nil {
+		return n.PageTitle(id)
+	}
+	for _, g := range n.Groups() {
+		for _, it := range g.Items {
+			if it.ID == id {
+				return it.Label
+			}
+		}
+	}
+	return n.Title
+}
+
+// View makes the navigation, which fills the window.
+func (n *Navigation) View() {
+	if !Current().Touch {
+		n.split()
+		return
+	}
+	// A phone's window has no size until it is on the system's stack of
+	// screens, and a router showing its pages there before that shows no
+	// navigation bar: MyGo tells UIKit of the pages once, and UIKit has
+	// nowhere to put them yet.
+	size := ui.Current().Size()
+	ui.DynamicOn(func() [2]bool { return [2]bool{size.Get().Width > 0, Compact()} }, func(now [2]bool) {
+		switch {
+		case !now[0]:
+		case now[1]:
+			n.stack()
+		default:
+			n.split()
+		}
+	})
+}
+
+var fill = s.Of(s.Width(s.Fill), s.Height(s.Fill))
+
+func (n *Navigation) split() {
+	ui.Split(n.SidebarWidth, n.sidebar, func() {
+		if n.Inspector == nil {
+			n.main()
+			return
+		}
+		ui.Split(n.InspectorWidth, n.main, n.inspector).Second().Reset(260).
+			Limits(ui.SplitLimits{FirstMin: 320, SecondMin: 220, SecondMax: 400}).
+			Collapsed(func() bool { return !n.InspectorShown.Get() }).Style(fill)
+	}).Reset(230).Limits(ui.SplitLimits{FirstMin: 190, FirstMax: 400, SecondMin: 360}).
+		Collapsed(n.SidebarHidden).Style(fill)
+}
+
+// pane is a side panel's face: the window's material, or a color where it
+// has none.
+func pane() s.Attr {
+	d, vibrant := Current(), ui.Current().Vibrancy()
+	return s.Of(fill, s.Background(func() s.Color {
+		if vibrant.Get() {
+			return s.Transparent
+		}
+		if d.Touch {
+			return d.Colors.Grouped
+		}
+		return s.Palette.Surface
+	}))
+}
+
+func (n *Navigation) sidebar() {
+	m := Current().Metrics
+	ui.Column().Style(pane()).Children(func() {
+		// On macOS the traffic lights sit over the start of this row.
+		ui.Row().DragWindow().Style(s.Width(s.Fill), s.Height(m.Toolbar), s.Padding(0, 12), s.Align(s.Center), s.Justify(s.End), s.NoShrink(true)).Children(func() {
+			IconButton("sidebar.leading", "Hide Sidebar", n.ToggleSidebar)
+		})
+		if n.SidebarTop != nil {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(0, 10, 8), s.NoShrink(true)).Children(n.SidebarTop)
+		}
+		SourceList(n.Title, n.Selected, n.Groups)
+		if n.SidebarBottom != nil {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(8, 18, 12), s.NoShrink(true)).Children(n.SidebarBottom)
+		}
+	})
+}
+
+// main is the content of the item chosen, going under a toolbar.
+func (n *Navigation) main() {
+	d := Current()
+	ui.Box().Style(fill, s.Background(d.Colors.Grouped)).Children(func() {
+		ui.DynamicOn(n.Selected.Get, func(id string) {
+			outer, outerScroll := inset, scrolled
+			at := ui.NewScrollState()
+			inset, scrolled = d.Metrics.Toolbar, at
+			ui.Column().Style(fill).Children(func() { n.Content(id) })
+			inset, scrolled = outer, outerScroll
+
+			h := d.Metrics.Toolbar
+			over := s.Of(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0))
+			ui.Show(func() bool { return at.Y() > 1 }, func() {
+				ui.Box().Style(over, s.Height(h)).Material(glass.ScrollEdge{Hard: true})
+			}, nil)
+			bar := ui.Current().TitleBar()
+			ui.Row().DragWindow().Style(over, s.Height(h), s.Align(s.Center), s.Gap(10), s.Padding(func() s.Edges {
+				left := d.Metrics.Margin
+				if n.SidebarHidden.Get() {
+					left = bar.Get().Left + 12 // after the traffic lights
+				}
+				return s.Pad(0, bar.Get().Right+12, 0, left)
+			})).Children(func() {
+				ui.Show(n.SidebarHidden, func() { IconButton("sidebar.leading", "Show Sidebar", n.ToggleSidebar) }, nil)
+				ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+					ui.Text(func() string { return n.title(id) }).Style(s.FontSize(d.Type.Headline), s.FontWeight(s.Bold), s.SingleLine(true)).Role(ui.RoleHeading)
+					if n.Subtitle != nil {
+						Footnote(func() string { return n.Subtitle(id) }).Style(s.SingleLine(true))
+					}
+				})
+				if n.Tools != nil {
+					ToolGroup(func() { n.Tools(id) })
+				}
+			})
+		})
+	})
+}
+
+func (n *Navigation) inspector() {
+	d := Current()
+	ui.Column().Style(pane()).Children(func() {
+		ui.Row().DragWindow().Style(s.Width(s.Fill), s.Height(d.Metrics.Toolbar), s.Padding(0, 12), s.Align(s.Center), s.Justify(s.End), s.NoShrink(true)).Children(func() {
+			IconButton("sidebar.trailing", "Hide Inspector", func() { n.InspectorShown.Set(false) })
+		})
+		ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(0, 14, 14), s.Gap(16)).Children(func() {
+				ui.DynamicOn(n.Selected.Get, func(id string) { n.Inspector(id) })
+			})
+		})
+	})
+}
+
+// stack is the navigation of a phone.
+func (n *Navigation) stack() {
+	d := Current()
+	n.router.SystemStack = true
+	ui.Column().Style(fill, s.Background(d.Colors.Grouped)).Children(func() {
+		n.router.View(func(r *ui.Route) {
+			system := n.router.InSystemStack()
+			switch {
+			case r.Match("/item/{id}"):
+				id := r.Param("id")
+				r.Title(func() string { return n.title(id) })
+				ui.Column().Style(fill, s.Background(d.Colors.Grouped)).Children(func() {
+					outer := inset
+					inset = 0
+					if !system {
+						n.backBar(id)
+					}
+					n.Content(id)
+					inset = outer
+					if n.Tools != nil {
+						ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(16), s.Justify(s.Center)).Children(func() {
+							ToolGroup(func() { n.Tools(id) })
+						})
+					}
+				})
+			default:
+				r.Title(n.Title)
+				Form(func() {
+					if !system {
+						LargeTitle(n.Title)
+					}
+					if n.SidebarTop != nil {
+						n.SidebarTop()
+					}
+					ui.Dynamic(func() {
+						ui.Column().Style(s.Width(s.Fill), s.Gap(d.Metrics.Margin*1.1)).Children(func() {
+							for _, g := range n.Groups() {
+								Section(g.Title, func() { n.rows(g.Items) })
+							}
+						})
+					})
+					if n.SidebarBottom != nil {
+						n.SidebarBottom()
+					}
+				})
+			}
+		}).Style(fill)
+	})
+}
+
+func (n *Navigation) rows(items []Item) {
+	for _, it := range items {
+		RowWith(RowOptions{Title: it.Label, Icon: it.Icon, Disclosure: true, OnClick: func() { n.Open(it.ID) }, Trailing: func() {
+			if it.Badge != nil {
+				Secondary(it.Badge)
+			}
+		}})
+	}
+}
+
+// backBar is the bar of a page where the system draws none.
+func (n *Navigation) backBar(id string) {
+	d := Current()
+	ui.Row().Style(s.Width(s.Fill), s.Height(d.Metrics.Toolbar), s.Align(s.Center), s.NoShrink(true),
+		s.Padding(0, 8)).Children(func() {
+		IconButton("chevron.left", "Back", n.router.Back)
+		ui.Text(func() string { return n.title(id) }).Style(s.Grow(1), s.TextAlign(s.Center), s.SingleLine(true), s.FontSize(d.Type.Headline), s.FontWeight(s.Semibold)).Role(ui.RoleHeading)
+		ui.Box().Style(s.Width(d.Metrics.IconButton))
+	})
+}
+
+// ToolGroup holds buttons of a toolbar that go together, on glass.
+func ToolGroup(fn func()) ui.Element {
+	h := Current().Metrics.IconButton + 8
+	return ui.Row().Role(ui.RoleToolbar).Style(
+		s.Align(s.Center), s.Gap(2), s.Height(h), s.Padding(0, 4), s.Radius(h/2), s.NoShrink(true),
+		// Glass over plain white is white: an edge and a shadow set it apart.
+		s.BorderWidth(1), s.BorderColor(s.LightDark(s.RGBA(0, 0, 0, 0.08), s.Transparent)),
+		s.Shadow(s.BoxShadow{Y: 1, Blur: 6, Color: s.RGBA(0, 0, 0, 0.07)}),
+	).Material(glass.Glass{}).Children(fn)
+}
+
+// Pane is a part of Settings.
+type Pane struct {
+	ID, Label, Icon string
+	// Content makes the pane's Sections.
+	Content func()
+}
+
+// Settings fills a settings window: its panes under a row of tabs, as
+// AppKit's, or one after another in a form on phones.
+func Settings(selected *ui.Signal[string], panes ...Pane) ui.Element {
+	d := Current()
+	if d.Touch {
+		return Form(func() {
+			for _, p := range panes {
+				p.Content()
+			}
+		})
+	}
+	return ui.Column().Style(fill, s.Background(d.Colors.Grouped)).Children(func() {
+		ui.Row().DragWindow().Style(s.Width(s.Fill), s.Justify(s.Center), s.Padding(34, 12, 8), s.NoShrink(true)).Children(func() {
+			ui.Row().Role(ui.RoleTabList).Label("Settings").FocusGroup(ui.Horizontal).Style(s.Gap(4)).Children(func() {
+				for _, p := range panes {
+					chosen := func() bool { return selected.Get() == p.ID }
+					ui.Column().Role(ui.RoleTab).Label(p.Label).AccessSelected(chosen).Focusable().
+						OnClick(func() { selected.Set(p.ID) }).
+						Style(s.Align(s.Center), s.Gap(3), s.MinWidth(64), s.Padding(6, 10), s.Radius(d.Metrics.ControlRadius+2),
+							s.Hover(s.Background(d.Colors.Fill)),
+							s.Dynamic(func() s.Attr {
+								if chosen() {
+									return s.Of(s.Background(d.Colors.Selected), s.TextColor(s.Palette.Accent))
+								}
+								return s.TextColor(s.Palette.TextMuted)
+							})).Children(func() {
+						Icon(p.Icon, 20, func() s.Color {
+							if chosen() {
+								return s.Palette.Accent
+							}
+							return s.Palette.TextMuted
+						})
+						ui.Text(p.Label).Style(s.FontSize(d.Type.Footnote), s.FontWeight(s.Medium))
+					})
+				}
+			})
+		})
+		Divider()
+		ui.DynamicOn(selected.Get, func(id string) {
+			for _, p := range panes {
+				if p.ID == id {
+					Form(p.Content).Style(s.Grow(1))
+				}
+			}
+		})
+	})
+}
