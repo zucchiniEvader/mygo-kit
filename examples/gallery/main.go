@@ -11,8 +11,8 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	kit "mygo-kit"
-	"mygo-kit/examples/gallery/gallery"
+	kit "github.com/zucchiniEvader/mygo-kit"
+	"github.com/zucchiniEvader/mygo-kit/examples/gallery/gallery"
 )
 
 func main() {

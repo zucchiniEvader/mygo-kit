@@ -5,7 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"mygo-kit/internal/symbol"
+	"github.com/zucchiniEvader/mygo-kit/internal/symbol"
 )
 
 // Weight is how heavy an Icon's strokes are.

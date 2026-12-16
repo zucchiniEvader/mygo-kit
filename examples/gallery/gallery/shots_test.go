@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	kit "mygo-kit"
+	kit "github.com/zucchiniEvader/mygo-kit"
 )
 
 var pages = []string{"buttons", "inputs", "selection", "table", "tree", "display", "empty", "overlays"}

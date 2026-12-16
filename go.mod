@@ -1,4 +1,4 @@
-module mygo-kit
+module github.com/zucchiniEvader/mygo-kit
 
 go 1.27.3
 

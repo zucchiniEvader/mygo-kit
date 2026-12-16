@@ -7,8 +7,12 @@ colors of their own, and can be taken further without changing a component.
 
 ## Use
 
+```sh
+go get github.com/zucchiniEvader/mygo-kit
+```
+
 ```go
-import kit "mygo-kit"
+import kit "github.com/zucchiniEvader/mygo-kit"
 
 nav := kit.NewNavigation("Notes", selected, groups, content) // once, in the app's state
 
