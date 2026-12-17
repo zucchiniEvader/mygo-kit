@@ -31,8 +31,10 @@ type ComposerOptions struct {
 }
 
 // Composer is where a message is written: a pane of glass whose text grows
-// to eight lines, over a row of tools and the button that sends it. Put it
-// over content that scrolls under it. The field is returned, to focus it.
+// to eight lines, over a row of tools and the button that sends it. Enter
+// sends and Shift+Enter starts a line, but for a touch screen's keyboard,
+// whose Return starts a line. Put it over content that scrolls under it. The
+// field is returned, to focus it.
 func Composer(message *ui.Signal[string], o ComposerOptions) *ui.TextAreaElement {
 	const edge, rim = 6, 4
 	d := Current()
@@ -61,6 +63,16 @@ func Composer(message *ui.Signal[string], o ComposerOptions) *ui.TextAreaElement
 		}, nil)
 		OnGlass(ui.Column().Style(s.Width(s.Fill)), radius).Children(func() {
 			area = ui.TextAreaBase(message).Lines(1, 8).OnSubmit(send)
+			if !d.Touch {
+				// An input method that composes keeps its Enter.
+				area.OnTextKey(func(k ui.TextKey) bool {
+					if k.Key != ui.KeyEnter || k.Mods != 0 {
+						return false
+					}
+					send()
+					return true // also where there is nothing to send yet
+				})
+			}
 			if o.Placeholder != nil {
 				area.Placeholder(o.Placeholder)
 			}
@@ -74,7 +86,7 @@ func Composer(message *ui.Signal[string], o ComposerOptions) *ui.TextAreaElement
 				ui.Show(busy, func() { RoundButton("stop.fill", say("stop"), o.OnStop) }, func() {
 					el := RoundButton("arrow.up", say("send"), send).Disabled(blank)
 					if !d.Touch {
-						el.Tooltip(sayWith("sendKeys", "keys", ui.ShortcutText(ui.Cmd, ui.KeyEnter)))
+						el.Tooltip(sayWith("sendKeys", "keys", ui.ShortcutText(0, ui.KeyEnter)))
 					}
 				})
 			})

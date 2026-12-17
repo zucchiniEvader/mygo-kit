@@ -337,6 +337,39 @@ func TestComposer(t *testing.T) {
 		if stopped != 1 || sent != 2 {
 			t.Errorf("stopped %d, sent %d", stopped, sent)
 		}
+
+		// Enter alone sends, where it is not a touch screen's Return.
+		touch := Current().Touch
+		busy.Set(false)
+		tt.Frame()
+		if err := tt.Focus("Message"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Type("One")
+		if !touch {
+			tt.Key(ui.Shift, ui.KeyEnter)
+			tt.Type("two")
+			if text.Peek() != "One\ntwo" {
+				t.Errorf("Shift+Enter made %q", text.Peek())
+			}
+		}
+		tt.Key(0, ui.KeyEnter)
+		if touch && (sent != 2 || text.Peek() != "One\n") || !touch && (sent != 3 || text.Peek() != "") {
+			t.Errorf("after Enter sent %d with %q left", sent, text.Peek())
+		}
+		if !touch {
+			tt.Key(0, ui.KeyEnter)
+			if text.Peek() != "" || sent != 3 {
+				t.Errorf("Enter with nothing written sent %d and left %q", sent, text.Peek())
+			}
+			busy.Set(false)
+			tt.Frame()
+			tt.Compose("ni", 2)
+			tt.Key(0, ui.KeyEnter)
+			if sent != 3 {
+				t.Error("Enter was taken from an input method")
+			}
+		}
 		if got := tt.Untracked(); len(got) > 0 {
 			t.Errorf("untracked reads: %v", got)
 		}
