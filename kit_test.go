@@ -376,6 +376,51 @@ func TestComposer(t *testing.T) {
 	})
 }
 
+// What is chosen keeps its text as it was, and rows side by side stay apart.
+func TestSidebarButtons(t *testing.T) {
+	Use(Lookup("darwin"))
+	t.Cleanup(func() { Use(nil) })
+	chosen, selected := ui.NewSignal(""), ui.NewSignal("")
+	n := NewNavigation("App", selected, func() []Group {
+		return []Group{{Items: []Item{{ID: "a", Label: "An item"}}}}
+	}, func(string) {})
+	n.SidebarTop = func() {
+		for _, name := range []string{"First", "Second"} {
+			SidebarButton("plus", name, func() bool { return chosen.Get() == name }, func() { chosen.Set(name) })
+		}
+	}
+	tt := show(t, 900, 500, n.View)
+	ink := func(name string) float64 { // how heavy the row's text is on what is behind it
+		r, ok := tt.Find(name)
+		if !ok {
+			t.Fatalf("no %s", name)
+		}
+		img, sum := tt.Image(), 0.0
+		k := float32(img.Bounds().Dx()) / 900
+		back := float64(img.RGBAAt(int((r.X+r.W-12)*k), int((r.Y+r.H/2)*k)).R)
+		for x := int((r.X + 2) * k); x < int((r.X+r.W-12)*k); x++ {
+			for y := int((r.Y + 6) * k); y < int((r.Y+r.H-6)*k); y++ {
+				sum += max(0, back-float64(img.RGBAAt(x, y).R)) / back
+			}
+		}
+		return sum
+	}
+	tt.MoveTo(ui.Point{X: 800, Y: 400})
+	for _, name := range []string{"First", "Second", "An item"} {
+		was := ink(name)
+		click(t, tt, name)
+		tt.MoveTo(ui.Point{X: 800, Y: 400})
+		if now := ink(name); was == 0 || now < was*0.96 || now > was*1.04 {
+			t.Errorf("%s weighed %.1f, and %.1f once chosen", name, was, now)
+		}
+	}
+	a, _ := tt.Find("First")
+	b, _ := tt.Find("Second")
+	if b.Y-(a.Y+a.H) < 2 {
+		t.Errorf("rows touch: %v %v", a, b)
+	}
+}
+
 func TestDisclosure(t *testing.T) {
 	each(t, func(t *testing.T) {
 		open, chosen, n := ui.NewSignal(false), ui.NewSignal(false), 0

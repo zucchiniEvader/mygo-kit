@@ -123,24 +123,29 @@ type Item struct {
 	Menu func(m *ui.Menu)
 }
 
+// rowTip has the tip of a sidebar's row go beside it, not over the next row.
+var rowTip = ui.Placement{Side: ui.SideRight, Align: s.Center, Offset: 6}
+
 // SidebarButton is a row of a sidebar that does something, in a
 // Navigation's SidebarTop. It shows as chosen while selected holds, for
 // what has no item of its own; nil is never.
 func SidebarButton(icon, label string, selected func() bool, onClick func()) ui.Element {
 	d := Current()
 	side := d.Metrics.SidebarRow * 0.28
-	return ui.ButtonBase().Label(label).OnClick(onClick).Style(
+	on := func() bool { return selected != nil && selected() }
+	return ui.ButtonBase().Label(label).OnClick(onClick).TooltipPlacement(rowTip).Style(
 		s.Width(s.Fill), s.MinHeight(d.Metrics.SidebarRow), s.Padding(0, side), s.Gap(side), s.Align(s.Center), s.Justify(s.Start), s.Radius(d.Metrics.RowRadius),
-		s.Background(func() s.Color {
-			if selected != nil && selected() {
-				return d.Colors.Selected
+		// Under the pointer it is lighter than a chosen one, and pressed it is
+		// as the choice is about to be, so that nothing flashes by.
+		s.Dynamic(func() s.Attr {
+			if on() {
+				return s.Background(d.Colors.Selected)
 			}
-			return s.Transparent
+			return s.Of(s.Background(s.Transparent), s.Hover(s.Background(gray(0.1))), s.Pressed(s.Background(d.Colors.Selected)))
 		}),
-		s.Hover(s.Background(d.Colors.FillHover)), s.Pressed(s.Background(d.Colors.FillPressed)),
 	).Children(func() {
 		Icon(icon, d.Metrics.Icon+1, s.Palette.Accent)
-		ui.Text(label).Style(s.MinWidth(0), sidebarWeight(d, selected))
+		ui.Text(label).Style(s.MinWidth(0))
 	})
 }
 
@@ -253,18 +258,6 @@ func (g Group) hidden() bool { return g.Collapsed != nil && g.Collapsed.Get() }
 func SourceList(label string, selected *ui.Signal[string], groups func() []Group) ui.Element {
 	list, _ := sourceList(label, selected, groups, nil)
 	return list
-}
-
-func sidebarWeight(d *Design, selected func() bool) s.Attr {
-	if !d.EmphasizeSelection || selected == nil {
-		return s.Attr{}
-	}
-	return s.Dynamic(func() s.Attr {
-		if selected() {
-			return s.FontWeight(s.Semibold)
-		}
-		return s.Attr{}
-	})
 }
 
 // Item indices are nonnegative. A group may also contribute a heading,
@@ -450,7 +443,7 @@ func sourceList(label string, selected *ui.Signal[string], groups func() []Group
 					return s.Palette.Accent
 				})
 			}
-			ui.Text(it.Label).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), sidebarWeight(d, chosen))
+			ui.Text(it.Label).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true))
 			if it.Badge != nil {
 				ui.Text(it.Badge).Style(fontSize(d.Type.Footnote), s.TextColor(quiet))
 			}
@@ -488,7 +481,7 @@ func sourceList(label string, selected *ui.Signal[string], groups func() []Group
 			withContextMenu(row, g.Menu)
 		}
 		if g.Tooltip != "" {
-			row.Tooltip(g.Tooltip)
+			row.Tooltip(g.Tooltip).TooltipPlacement(rowTip)
 		}
 		// later shows with the pointer over the title.
 		later := s.Of(s.Opacity(0), s.GroupHover(s.Opacity(1)), s.FocusWithin(s.Opacity(1)))

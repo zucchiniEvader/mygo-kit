@@ -41,8 +41,6 @@ type Design struct {
 	SolidSurfaces bool
 	// SVGOnly uses registered artwork even on a host with SF Symbols.
 	SVGOnly bool
-	// EmphasizeSelection gives selected sidebar labels semibold weight.
-	EmphasizeSelection bool
 	// GlassTint optionally supplies a reactive tint for in-scene glass.
 	GlassTint func() s.Color
 	// ShowBorders requests extra control outlines in addition to the

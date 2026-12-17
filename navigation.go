@@ -261,7 +261,7 @@ func (n *Navigation) sidebar() {
 			})
 		}
 		if n.SidebarTop != nil {
-			ui.Column().Style(s.Width(s.Fill), s.Padding(0, 10, 2), s.NoShrink(true)).Children(n.SidebarTop)
+			ui.Column().Style(s.Width(s.Fill), s.Padding(0, 10, 2), s.Gap(2), s.NoShrink(true)).Children(n.SidebarTop)
 		}
 		list, keys = sourceList(n.Title, n.Selected, n.groups, func(id string) {
 			if Current().stackWidth() > 0 {

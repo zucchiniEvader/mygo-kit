@@ -23,7 +23,7 @@ func gray(a float32) s.Color { return s.RGBA(127, 127, 127, a) }
 // macOS is macOS 26 and later, its colors AppKit's semantic ones.
 func macOS() *Design {
 	return &Design{
-		Name: "darwin", EmphasizeSelection: true,
+		Name: "darwin",
 		Light: theme(ui.LightTheme(), "#0088ff", func(t *ui.Theme) {
 			t.Background, t.Surface = s.Hex("#ffffff"), s.Hex("#f5f5f5")
 			t.SurfaceHover, t.SurfacePressed = s.Hex("#ececec"), s.Hex("#e0e0e0")
@@ -121,7 +121,6 @@ func windows() *Design {
 	m.Control, m.ControlLarge, m.ControlRadius, m.Field, m.FieldRadius = 32, 40, 4, 32, 4
 	m.SearchRadius = 0
 	m.IconButton, m.SidebarRow, m.FormRow, m.RowRadius, m.CardRadius, m.Toolbar = 32, 36, 48, 4, 8, 48
-	d.EmphasizeSelection = false
 	m.SwitchW, m.SwitchH, m.SwitchKnob = 40, 20, 14
 	m.SliderKnobW, m.SliderKnobH = 20, 20
 	d.Type = Type{LargeTitle: 28, Title: 20, Headline: 14, Body: 14, Callout: 13, Footnote: 12, Caption: 11}
