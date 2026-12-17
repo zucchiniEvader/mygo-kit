@@ -50,7 +50,7 @@ func macOS() *Design {
 			Thumb:       s.LightDark(s.Hex("#ffffff"), s.RGBA(255, 255, 255, 0.22)),
 		},
 		Metrics: Metrics{
-			Control: 24, ControlLarge: 36, ControlRadius: 7, Field: 24, FieldRadius: 7,
+			Control: 24, ControlLarge: 36, ControlRadius: 7, Field: 24, FieldRadius: 7, SearchRadius: 100,
 			IconButton: 28, Icon: 15, SidebarRow: 28, FormRow: 40, RowRadius: 7, CardRadius: 12,
 			Toolbar: 52, Margin: 20, FormWidth: 640,
 			SwitchW: 54, SwitchH: 24, SwitchKnob: 32,
@@ -119,6 +119,7 @@ func windows() *Design {
 	})
 	m := &d.Metrics
 	m.Control, m.ControlLarge, m.ControlRadius, m.Field, m.FieldRadius = 32, 40, 4, 32, 4
+	m.SearchRadius = 0
 	m.IconButton, m.SidebarRow, m.FormRow, m.RowRadius, m.CardRadius, m.Toolbar = 32, 36, 48, 4, 8, 48
 	d.EmphasizeSelection = false
 	m.SwitchW, m.SwitchH, m.SwitchKnob = 40, 20, 14

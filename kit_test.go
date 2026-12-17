@@ -1018,6 +1018,33 @@ func TestMatching(t *testing.T) {
 	}
 }
 
+// TestSearchShape has the ends of a Mac's search field round, also with
+// larger text, and the corners of Windows' nearly square.
+func TestSearchShape(t *testing.T) {
+	for name, round := range map[string]bool{"darwin": true, "windows": false} {
+		t.Run(name, func(t *testing.T) {
+			Use(Lookup(name))
+			t.Cleanup(func() { Use(nil) })
+			var field ui.Element
+			tt := show(t, 300, 100, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Background(s.Hex("#ff0000"))).Children(func() {
+					field = SearchField(ui.NewSignal(""), "Search").Element
+				})
+			})
+			for _, scale := range []float32{1, 2} {
+				tt.SetPreferences(ui.Preferences{TextScale: scale})
+				tt.Advance(time.Second)
+				r := field.LayoutBounds()
+				// Outside a half circle of the field's height, inside a small corner.
+				at := ui.Point{X: r.X + r.H*0.12, Y: r.Y + r.H*0.12}
+				if got := near(tt.Image(), at, s.Hex("#ff0000")); got != round {
+					t.Errorf("at scale %v, the corner of %v is round: %v, want %v", scale, r, got, round)
+				}
+			}
+		})
+	}
+}
+
 // TestSearch looks for an item in the sidebar, and opens it with the keys.
 func TestSearch(t *testing.T) {
 	each(t, func(t *testing.T) {

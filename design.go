@@ -77,6 +77,7 @@ type Metrics struct {
 	Control, ControlLarge float32 // heights of buttons and pickers
 	ControlRadius         float32
 	Field, FieldRadius    float32
+	SearchRadius          float32 // of a SearchField, 0 for ControlRadius; more than it has room for makes it a capsule
 	IconButton, Icon      float32
 	SidebarRow, FormRow   float32 // least heights of rows
 	RowRadius, CardRadius float32

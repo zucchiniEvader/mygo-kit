@@ -1,6 +1,7 @@
 package kit
 
 import (
+	"cmp"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -252,7 +253,7 @@ func SearchField(query *ui.Signal[string], placeholder string) *ui.TextInputElem
 		return glassSearch(query, placeholder)
 	}
 	t := ui.SearchField(query).Placeholder(placeholder)
-	t.Label(placeholder).FocusRing(false).Style(field(), s.MinHeight(m.Field), s.Padding(0, 26, 0, 28), s.Height(lineHeight(m.Field, d.Type.Body)), s.Radius(min(m.ControlRadius, m.Field/2)))
+	t.Label(placeholder).FocusRing(false).Style(field(), s.MinHeight(m.Field), s.Padding(0, 26, 0, 28), s.Height(lineHeight(m.Field, d.Type.Body)), s.Radius(cmp.Or(m.SearchRadius, m.ControlRadius)))
 	return t
 }
 

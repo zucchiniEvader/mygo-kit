@@ -201,6 +201,9 @@ func (n *Navigation) split() {
 		Collapsed(n.SidebarHidden).Style(fill)
 }
 
+// glassEdge is how far the glass of a pane goes past it on each side.
+const glassEdge = 32
+
 // pane is a side panel's face: the window's material, or a color where it
 // has none.
 func pane() ui.Element {
@@ -218,10 +221,12 @@ func pane() ui.Element {
 	}))
 	// Native glass samples below the window surface. It belongs in a
 	// transparent pane, never over text painted in the same scene.
+	// AppKit lights and outlines its edges. They reach past the pane, under
+	// the content and out of the window, or they would darken the divider.
 	if c.NativeGlassSupported() && !d.SolidSurfaces {
 		el.Children(func() {
 			ui.Show(transparent, func() {
-				ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0)).
+				ui.Box().Style(s.Position(s.Absolute), s.Left(-glassEdge), s.Top(-glassEdge), s.Right(-glassEdge), s.Bottom(-glassEdge)).
 					PassThrough(true).AccessHidden(true).NativeGlass(ui.NativeGlassSpec{})
 			})
 		})
