@@ -32,6 +32,7 @@
   "showSidebar": "显示边栏",
   "skip": "跳过",
   "skipAll": "全部跳过",
+  "moreLines": "还有 {count} 行",
   "step": "第 {step} 项，共 {count} 项",
   "stop": "停止",
   "systemLanguage": "跟随系统"

@@ -41,7 +41,7 @@ On macOS give the window `TitleBarStyle: mygo.TitleBarHiddenInset` and
 | Input | `TextField`, `SecureField`, `SearchField`, `TextArea`, `Stepper`, `Slider`, `Toggle`, `Checkbox`, `Radios`, `Choices` and `CheckRow` (options that are rows), `Composer` (the field of a chat) |
 | Lists | `SourceList` (its `Group`s can be folders that collapse, with buttons and a menu, and its `Item`s have menus), `Matching` (the items a search finds), `SidebarButton`, `List`, `Table`, `Tree` |
 | Overlays | `Sheet`, `Confirm`, `SheetFor` and `ConfirmFor` (about the item a signal holds), `Popover`, `Notify` |
-| Content | `Form`, `Page`, `Frame`, `Chat` (rows that follow their end, under a `Composer`), `Questions` (one at a time, answered together), `Section`, `Row`, `ValueRow`, `CustomRow`, `Card`, `Badge`, `Progress`, `Spinner`, `Empty`, `Banner`, `Divider`, `Disclosure`, `CodeBox`, `Dot`, `Icon`, text styles |
+| Content | `Form`, `Page`, `Frame`, `Chat` (rows that follow their end, under a `Composer`), `Questions` (one at a time, answered together), `Section`, `Row`, `ValueRow`, `CustomRow`, `Card`, `Badge`, `Progress`, `Spinner`, `Empty`, `Banner`, `Divider`, `Disclosure`, `CodeBox`, `Diff` (what changed in a file), `Dot`, `Icon`, text styles |
 
 `Form` and `Page` scroll what they hold. A `List`, `Table` or `Tree` scrolls
 itself: put it in a `Frame`.
@@ -49,7 +49,8 @@ itself: put it in a `Frame`.
 A `Navigation` makes its content again for each item. For a window whose
 content stays, as a chat with a message being typed, set `Steady`, and follow
 `Selected` in the content. What scrolls there tells the toolbar:
-`bar := kit.ToolbarOver()`, then `bar.Scrolls(list)`.
+`bar := kit.ToolbarOver()`, then `bar.Scrolls(list)`. To show one content or
+another, make each in `bar.Over`.
 
 Set `Search` for a field over the items, which `FocusSearch` gives the keys. An
 app that shows only some of its items gives all of them while `Searching`.

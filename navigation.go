@@ -324,7 +324,9 @@ func (n *Navigation) page(id func() string) {
 		ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 			ui.Text(func() string { return n.title(id()) }).Style(barFont(d.Type.Headline), s.FontWeight(s.Bold), s.SingleLine(true)).Role(ui.RoleHeading)
 			if n.Subtitle != nil {
-				Footnote(func() string { return n.Subtitle(id()) }).Style(barFont(d.Type.Footnote), s.SingleLine(true))
+				ui.Show(func() bool { return n.Subtitle(id()) != "" }, func() {
+					Footnote(func() string { return n.Subtitle(id()) }).Style(barFont(d.Type.Footnote), s.SingleLine(true))
+				})
 			}
 		})
 		n.tools(ui.Untrack(id))

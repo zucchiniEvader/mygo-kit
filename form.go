@@ -25,6 +25,15 @@ var over Toolbar
 // Navigation's Content itself, and use it in what is made later too.
 func ToolbarOver() Toolbar { return over }
 
+// Over has what fn makes be under the toolbar, for content that comes later
+// than Navigation's Content does, as in a Dynamic of a Steady one.
+func (t Toolbar) Over(fn func()) {
+	outer := over
+	over = t
+	fn()
+	over = outer
+}
+
 // Scrolls has the toolbar frost what is under it once el, a ScrollView or a
 // List, is scrolled, and el's scroll bar start below it.
 func (t Toolbar) Scrolls(el ui.Element) {

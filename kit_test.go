@@ -367,6 +367,57 @@ func TestDisclosure(t *testing.T) {
 	})
 }
 
+func TestDiff(t *testing.T) {
+	each(t, func(t *testing.T) {
+		long := strings.Repeat("+more\n", diffLines)
+		tt := show(t, 500, 400, func() {
+			Diff("a.go", "diff --git a/a.go b/a.go\nindex 1..2\n--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@\n-old\n+new\n")
+			Diff("b.go", "@@ -0,0 +1,1500 @@\n"+long).Style(s.MaxHeight(60))
+		})
+		for _, want := range []string{"@@ -1 +1 @@", "-old", "+new", "1 more lines"} {
+			if !tt.HasText(want) {
+				t.Errorf("no %q", want)
+			}
+		}
+		if tt.HasText("index 1..2") {
+			t.Error("it shows what git says of the file")
+		}
+	})
+}
+
+func TestToolbarOver(t *testing.T) {
+	Use(Lookup("darwin"))
+	t.Cleanup(func() { Use(nil) })
+	page, sub := ui.NewSignal(1), ui.NewSignal("")
+	nav := NewNavigation("App", ui.NewSignal("a"), func() []Group { return []Group{{Items: []Item{{ID: "a", Label: "Item"}}}} }, func(string) {
+		bar := ToolbarOver()
+		ui.DynamicOn(page.Get, func(n int) {
+			bar.Over(func() { Page(func() { Body(fmt.Sprintf("Page %d", n)) }) })
+		})
+	})
+	nav.Steady = true
+	nav.Subtitle = func(string) string { return sub.Get() }
+	tt := show(t, 800, 500, nav.View)
+	top := func(text string) float32 {
+		r, ok := tt.Find(text)
+		if !ok {
+			t.Fatalf("no %q", text)
+		}
+		return r.Y
+	}
+	first := top("Page 1")
+	page.Set(2)
+	tt.Advance(time.Second)
+	if got := top("Page 2"); got != first || got < Current().Metrics.Toolbar {
+		t.Errorf("the first page is at %v, the next at %v", first, got)
+	}
+	sub.Set("Below")
+	tt.Frame()
+	if !tt.HasText("Below") {
+		t.Error("no subtitle")
+	}
+}
+
 func TestStepperStops(t *testing.T) {
 	Use(Lookup("ios"))
 	t.Cleanup(func() { Use(nil) })

@@ -32,6 +32,7 @@
   "showSidebar": "顯示側邊欄",
   "skip": "略過",
   "skipAll": "全部略過",
+  "moreLines": "還有 {count} 行",
   "step": "第 {step} 項，共 {count} 項",
   "stop": "停止",
   "systemLanguage": "跟隨系統"

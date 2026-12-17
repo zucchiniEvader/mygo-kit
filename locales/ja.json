@@ -32,6 +32,7 @@
   "showSidebar": "サイドバーを表示",
   "skip": "スキップ",
   "skipAll": "すべてスキップ",
+  "moreLines": "ほか {count} 行",
   "step": "{count} 件中 {step} 件目",
   "stop": "停止",
   "systemLanguage": "システムの設定"

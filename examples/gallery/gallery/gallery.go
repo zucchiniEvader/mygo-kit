@@ -445,6 +445,9 @@ func (a *App) display() {
 		})
 		kit.CustomRow(func() { kit.CodeBox("Command", "go vet ./...\ngo test -race ./...") })
 		kit.CustomRow(func() {
+			kit.Diff("hello.go", "@@ -1,3 +1,3 @@\n func main() {\n-\tprintln(\"hi\")\n+\tprintln(\"hello\")\n }")
+		})
+		kit.CustomRow(func() {
 			kit.Disclosure("Details", a.details, func() { kit.Footnote("Shows while it is open.") })
 		})
 	})
