@@ -42,8 +42,8 @@ func settings(selected *ui.Signal[string], panes []Pane, fit func(height float32
 			return ""
 		}
 		head := ui.Column().DragWindow().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(0, 12, 8), s.NoShrink(true)).Children(func() {
-			ui.Row().Style(s.Height(34), s.Align(s.Center)).Children(func() {
-				ui.Text(title).Style(s.FontSize(d.Type.Body), s.FontWeight(s.Semibold), s.SingleLine(true)).Role(ui.RoleHeading)
+			ui.Row().Style(s.MinHeight(34), s.Align(s.Center)).Children(func() {
+				ui.Text(title).Style(fontSize(d.Type.Body), s.FontWeight(s.Semibold), s.SingleLine(true)).Role(ui.RoleHeading)
 			})
 			ui.Row().Role(ui.RoleTabList).Label(say("settings")).FocusGroup(ui.Horizontal).Style(s.Gap(4)).Children(func() {
 				for _, p := range panes {
@@ -64,7 +64,7 @@ func settings(selected *ui.Signal[string], panes []Pane, fit func(height float32
 							}
 							return s.Palette.TextMuted
 						})
-						ui.Text(p.Label).Style(s.FontSize(d.Type.Footnote), s.FontWeight(s.Medium))
+						ui.Text(p.Label).Style(fontSize(d.Type.Footnote), s.FontWeight(s.Medium))
 					})
 				}
 			})

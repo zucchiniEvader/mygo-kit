@@ -23,6 +23,9 @@ const (
 // and those given to RegisterIcon.
 var icons = map[string]*ui.SVG{}
 
+// HasIconFallback reports whether name can be drawn without SF Symbols.
+func HasIconFallback(name string) bool { return icons[name] != nil }
+
 // RegisterIcon gives the SF Symbol named name a drawing for systems
 // without it: an SVG document whose strokes are currentColor.
 func RegisterIcon(name, svg string) error {
@@ -35,6 +38,7 @@ func RegisterIcon(name, svg string) error {
 
 func init() {
 	for name, shapes := range map[string]string{
+		"ellipsis":                      `<path d="M3 8h.1M8 8h.1M13 8h.1" stroke-width="2.4"/>`,
 		"checkmark":                     `<path d="M3 8.5l3.2 3.2L13 4.8"/>`,
 		"checkmark.circle.fill":         `<circle cx="8" cy="8" r="6.2"/><path d="M5 8.2l2.1 2.1L11 6.2"/>`,
 		"circle":                        `<circle cx="8" cy="8" r="6.2"/>`,
@@ -73,6 +77,7 @@ func Icon[C s.Color | func() s.Color](name string, size float32, color C, weight
 	if len(weight) > 0 {
 		w = weight[0]
 	}
+	symbols := !Current().SVGOnly
 	var col s.Color
 	el := ui.Box().BaseStyle(s.Width(size), s.Height(size), s.NoShrink(true)).AccessHidden(true)
 	switch c := any(color).(type) {
@@ -83,9 +88,13 @@ func Icon[C s.Color | func() s.Color](name string, size float32, color C, weight
 	}
 	return el.Draw(func(p *ui.Painter, r ui.Rect) {
 		px := int(math.Ceil(float64(size * max(p.Scale(), 1))))
-		if src, ok := symbol.Image(name, px, p.Theme().Resolve(col), int(w)); ok {
-			p.Image(src, r, ui.Contain)
-		} else if svg := icons[name]; svg != nil {
+		if symbols {
+			if src, ok := symbol.Image(name, px, p.Theme().Resolve(col), int(w)); ok {
+				p.Image(src, r, ui.Contain)
+				return
+			}
+		}
+		if svg := icons[name]; svg != nil {
 			p.Icon(svg, r, col)
 		}
 	})

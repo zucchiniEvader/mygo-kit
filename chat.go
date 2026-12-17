@@ -136,14 +136,20 @@ func Chat[T any, K comparable](items *ui.Signal[[]T], key func(T) K, row func(it
 		floating := ui.Column().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0)).Children(func() {
 			// Text fades out below the foot, rather than showing in the gap,
 			// down to the edge of a phone's screen.
-			safe, edge := ui.Current().SafeArea(), glass.ScrollEdge{Bottom: true}
-			if d := Current(); d.Touch {
-				edge.Background = d.Colors.Grouped
-			}
-			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Dynamic(func() s.Attr {
+			safe, d := ui.Current().SafeArea(), Current()
+			fade := ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Dynamic(func() s.Attr {
 				end := safe.Get().Bottom
 				return s.Of(s.Bottom(-end), s.Height(m.Margin*1.6+bar.Below+end))
-			})).Material(edge)
+			}))
+			if d.SolidSurfaces {
+				fade.Style(s.Background(d.Colors.Grouped))
+			} else {
+				edge := glass.ScrollEdge{Bottom: true}
+				if d.Touch {
+					edge.Background = d.Colors.Grouped
+				}
+				fade.Material(edge)
+			}
 			ui.Column().Style(centered, s.Padding(m.Margin*0.3, m.Margin, m.Margin*0.8+bar.Below)).Children(func() {
 				ui.Column().Style(column, s.Gap(gap)).Children(o.Foot)
 			})

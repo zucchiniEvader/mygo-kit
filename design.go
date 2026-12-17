@@ -1,6 +1,5 @@
 // Package kit is a set of components that look and behave as the
-// platform's own, on MyGo's native UI: complete for macOS and iOS, and open
-// to other platforms, each of which is a Design.
+// platform's own on MyGo's native UI. Each platform is a Design.
 //
 //	func view() {
 //		kit.Setup()
@@ -32,9 +31,23 @@ type Design struct {
 	Colors      Colors
 	Metrics     Metrics
 	Type        Type
-	// Touch tells that fingers use it: lists go to a page of their own in a
-	// narrow window, sheets come from the bottom and presses tick.
+	// Touch sets the default input conventions, independently of the
+	// width at which navigation changes and the material of floating bars.
 	Touch bool
+	// StackBelow switches from a split view to a stack below this width.
+	// Zero uses 600 on touch designs and keeps a split view on desktop.
+	StackBelow float32
+	// SolidSurfaces replaces glass, including the lenses of moving controls.
+	SolidSurfaces bool
+	// SVGOnly uses registered artwork even on a host with SF Symbols.
+	SVGOnly bool
+	// EmphasizeSelection gives selected sidebar labels semibold weight.
+	EmphasizeSelection bool
+	// GlassTint optionally supplies a reactive tint for in-scene glass.
+	GlassTint func() s.Color
+	// ShowBorders requests extra control outlines in addition to the
+	// system's accessibility preferences. It can read a signal.
+	ShowBorders func() bool
 	// Parts replace components whose shape, not only whose measures,
 	// differs. A nil one is the kit's.
 	Parts Parts
@@ -73,6 +86,8 @@ type Metrics struct {
 
 	SwitchW, SwitchH, SwitchKnob          float32
 	SliderTrack, SliderKnobW, SliderKnobH float32
+	SliderHeight                          float32 // minimum layout height, independent of the thumb
+
 }
 
 // Type are the sizes of text.
@@ -83,12 +98,17 @@ type Type struct {
 // Parts are components a Design draws itself. Each has the behavior of the
 // kit's function of its name.
 type Parts struct {
-	Button   func(label func() string, o ButtonOptions, onClick func()) ui.Element
-	Toggle   func(on *ui.Signal[bool], label string) ui.Element
-	Slider   func(value *ui.Signal[float64], lo, hi float64, label string) ui.Element
-	Segments func(selected *ui.Signal[int], labels []string, label string) ui.Element
-	Sheet    func(open *ui.Signal[bool], o SheetOptions, content func())
-	Confirm  func(open *ui.Signal[bool], o ConfirmOptions)
+	// Navigation makes the full window, Menu a trigger or context menu,
+	// and Surface styles a floating element, returning that element.
+	Navigation func(*Navigation)
+	Menu       func(el ui.Element, build func(*ui.Menu), context bool) ui.Element
+	Surface    func(el ui.Element, radius float32, interactive bool) ui.Element
+	Button     func(label func() string, o ButtonOptions, onClick func()) ui.Element
+	Toggle     func(on *ui.Signal[bool], label string) ui.Element
+	Slider     func(value *ui.Signal[float64], lo, hi float64, label string) ui.Element
+	Segments   func(selected *ui.Signal[int], labels []string, label string) ui.Element
+	Sheet      func(open *ui.Signal[bool], o SheetOptions, content func())
+	Confirm    func(open *ui.Signal[bool], o ConfirmOptions)
 }
 
 var (
@@ -145,6 +165,7 @@ func Setup() { SetupWith(nil) }
 func SetupWith(appearance *ui.Signal[Appearance]) {
 	c := ui.Current()
 	d := Current()
+	observeBorders(c)
 	if appearance != nil && mygo.App.IsReady() { // a test has no app, and would wait for it
 		// The system's too, or its materials, menus and bars would stay
 		// light behind dark content.
@@ -166,15 +187,15 @@ func SetupWith(appearance *ui.Signal[Appearance]) {
 			light = dark
 		}
 		c.SetThemes(light, dark)
+		// AppKit's tips. They name their own colors, for those in a list whose
+		// theme says how its rows are chosen.
+		c.SetTooltipStyle(s.Of(s.Background(s.LightDark(s.Hex("#ffffff"), s.Hex("#3a3a3c"))), s.TextColor(s.Palette.Text),
+			s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(6), s.FontSize(d.Type.Footnote*textScale(c)), s.Padding(4, 8)))
 	})
-	// AppKit's tips. They name their own colors, for those in a list whose
-	// theme says how its rows are chosen.
-	c.SetTooltipStyle(s.Of(s.Background(s.LightDark(s.Hex("#ffffff"), s.Hex("#3a3a3c"))), s.TextColor(s.Palette.Text),
-		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(6), s.FontSize(d.Type.Footnote), s.Padding(4, 8)))
 	notices()
 	vibrant := c.Vibrancy()
 	c.Root().Style(s.Background(func() s.Color {
-		if vibrant.Get() {
+		if !d.SolidSurfaces && vibrant.Get() {
 			return s.Transparent
 		}
 		return d.Colors.Grouped // as far as the edges a phone's bars cover

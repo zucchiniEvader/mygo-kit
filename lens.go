@@ -20,7 +20,7 @@ var (
 // lens is the part of a control that moves: a solid shape which, on iOS,
 // rises off its track as a drop of glass while a finger is on the control.
 type lens struct {
-	color s.Color
+	color, tint s.Color
 	// radius is its corners', those of a capsule when 0.
 	radius float32
 	// lift goes from 0, at rest, to 1, risen; nil where nothing rises.
@@ -33,7 +33,8 @@ type lens struct {
 // newLens returns the lens of el, which rises while down holds. el repaints
 // as it does, and as at moves.
 func newLens(el ui.Element, down *ui.Signal[bool], at *ui.Animated, l lens) *lens {
-	if Current().Touch {
+	d := Current()
+	if d.Touch && !d.SolidSurfaces {
 		l.lift = ui.Spring(func() float32 {
 			if down.Get() {
 				return 1
@@ -41,12 +42,19 @@ func newLens(el ui.Element, down *ui.Signal[bool], at *ui.Animated, l lens) *len
 			return 0
 		}, liftSpring)
 	}
+	// A slider with a solid thumb already repaints when its value changes.
+	if at == nil && l.lift == nil {
+		return &l
+	}
 	ui.Effect(func() {
 		if at != nil {
 			at.Get()
 		}
 		if l.lift != nil {
 			l.lift.Get()
+			if d.GlassTint != nil {
+				l.tint = d.GlassTint()
+			}
 		}
 		el.Repaint()
 	})
@@ -67,7 +75,7 @@ func (l *lens) paint(p *ui.Painter, r ui.Rect) {
 	}
 	p.Shadow(r, radius, l.shadow.X, l.shadow.Y, l.shadow.Blur, l.shadow.Spread, l.shadow.Color)
 	if up > 0.01 {
-		glass.Paint(p, r, radius, glass.Glass{Style: glass.Clear})
+		glass.Paint(p, r, radius, glass.Glass{Style: glass.Clear, Tint: l.tint})
 	}
 	if solid := 1 - min(up, 1); solid > 0.01 {
 		p.Fill(r, l.color.Alpha(solid), radius)

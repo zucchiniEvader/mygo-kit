@@ -12,6 +12,9 @@ import (
 // what is Danger in red: MyGo shows an action sheet there, which is for
 // something else. Use it in place of el.Menu.
 func WithMenu(el ui.Element, menu func(m *ui.Menu)) ui.Element {
+	if makeMenu := Current().Parts.Menu; makeMenu != nil {
+		return makeMenu(el, menu, false)
+	}
 	if !Current().Touch {
 		return el.Menu(menu)
 	}
@@ -28,6 +31,9 @@ func WithMenu(el ui.Element, menu func(m *ui.Menu)) ui.Element {
 // withContextMenu gives el a menu for a long press or a secondary click, as
 // WithMenu's.
 func withContextMenu(el ui.Element, menu func(m *ui.Menu)) ui.Element {
+	if makeMenu := Current().Parts.Menu; makeMenu != nil {
+		return makeMenu(el, menu, true)
+	}
 	if !Current().Touch {
 		return el.ContextMenu(menu)
 	}

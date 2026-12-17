@@ -23,7 +23,7 @@ func gray(a float32) s.Color { return s.RGBA(127, 127, 127, a) }
 // macOS is macOS 26 and later, its colors AppKit's semantic ones.
 func macOS() *Design {
 	return &Design{
-		Name: "darwin",
+		Name: "darwin", EmphasizeSelection: true,
 		Light: theme(ui.LightTheme(), "#0088ff", func(t *ui.Theme) {
 			t.Background, t.Surface = s.Hex("#ffffff"), s.Hex("#f5f5f5")
 			t.SurfaceHover, t.SurfacePressed = s.Hex("#ececec"), s.Hex("#e0e0e0")
@@ -50,7 +50,7 @@ func macOS() *Design {
 			Thumb:       s.LightDark(s.Hex("#ffffff"), s.RGBA(255, 255, 255, 0.22)),
 		},
 		Metrics: Metrics{
-			Control: 28, ControlLarge: 36, ControlRadius: 7, Field: 28, FieldRadius: 7,
+			Control: 24, ControlLarge: 36, ControlRadius: 7, Field: 24, FieldRadius: 7,
 			IconButton: 28, Icon: 15, SidebarRow: 28, FormRow: 40, RowRadius: 7, CardRadius: 12,
 			Toolbar: 52, Margin: 20, FormWidth: 640,
 			SwitchW: 54, SwitchH: 24, SwitchKnob: 32,
@@ -94,11 +94,11 @@ func iOS() *Design {
 			Thumb: s.LightDark(s.Hex("#ffffff"), s.Hex("#636366")),
 		},
 		Metrics: Metrics{
-			Control: 34, ControlLarge: 50, ControlRadius: 25, Field: 44, FieldRadius: 14,
+			Control: 34 + 1.0/3, ControlLarge: 50, ControlRadius: 25, Field: 44, FieldRadius: 14,
 			IconButton: 44, Icon: 20, SidebarRow: 44, FormRow: 52, RowRadius: 12, CardRadius: 26,
 			Toolbar: 54, Margin: 16,
 			SwitchW: 63, SwitchH: 28, SwitchKnob: 37,
-			SliderTrack: 6, SliderKnobW: 37, SliderKnobH: 24,
+			SliderTrack: 6, SliderKnobW: 37, SliderKnobH: 24, SliderHeight: 34,
 		},
 		Type: Type{LargeTitle: 34, Title: 22, Headline: 17, Body: 17, Callout: 16, Footnote: 13, Caption: 12},
 	}
@@ -110,6 +110,7 @@ func iOS() *Design {
 func windows() *Design {
 	d := macOS()
 	d.Name = "windows"
+	d.StackBelow, d.SolidSurfaces, d.SVGOnly = 641, true, true
 	d.Light = theme(d.Light, "#005fb8", func(t *ui.Theme) {
 		t.Background, t.Surface, t.Radius, t.FontSize = s.Hex("#f9f9f9"), s.Hex("#f3f3f3"), 4, 14
 	})
@@ -119,6 +120,7 @@ func windows() *Design {
 	m := &d.Metrics
 	m.Control, m.ControlLarge, m.ControlRadius, m.Field, m.FieldRadius = 32, 40, 4, 32, 4
 	m.IconButton, m.SidebarRow, m.FormRow, m.RowRadius, m.CardRadius, m.Toolbar = 32, 36, 48, 4, 8, 48
+	d.EmphasizeSelection = false
 	m.SwitchW, m.SwitchH, m.SwitchKnob = 40, 20, 14
 	m.SliderKnobW, m.SliderKnobH = 20, 20
 	d.Type = Type{LargeTitle: 28, Title: 20, Headline: 14, Body: 14, Callout: 13, Footnote: 12, Caption: 11}
@@ -128,6 +130,13 @@ func windows() *Design {
 func android() *Design {
 	d := iOS()
 	d.Name = "android"
+	d.SolidSurfaces, d.SVGOnly = true, true
+	d.Parts.Menu = func(el ui.Element, build func(*ui.Menu), context bool) ui.Element {
+		if context {
+			return el.PopoverMenu(build)
+		}
+		return el.PopoverMenuButton(build)
+	}
 	d.Light = theme(d.Light, "#6750a4", func(t *ui.Theme) {
 		t.Background, t.Surface, t.FontSize = s.Hex("#fef7ff"), s.Hex("#f3edf7"), 16
 	})
@@ -141,6 +150,7 @@ func android() *Design {
 	m := &d.Metrics
 	m.Control, m.ControlLarge, m.Field, m.FieldRadius = 40, 56, 56, 8
 	m.IconButton, m.SidebarRow, m.FormRow, m.CardRadius, m.Toolbar = 48, 56, 56, 16, 64
+	m.SliderHeight = 48
 	m.SwitchW, m.SwitchH, m.SwitchKnob = 52, 32, 24
 	m.SliderTrack, m.SliderKnobW, m.SliderKnobH = 4, 20, 20
 	d.Type = Type{LargeTitle: 32, Title: 22, Headline: 16, Body: 16, Callout: 14, Footnote: 12, Caption: 11}

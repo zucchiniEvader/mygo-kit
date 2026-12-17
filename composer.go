@@ -65,7 +65,7 @@ func Composer(message *ui.Signal[string], o ComposerOptions) *ui.TextAreaElement
 				area.Placeholder(o.Placeholder)
 			}
 			area.Label(o.Label).FocusRingColor(s.Transparent).
-				Style(s.Width(s.Fill), s.Padding(13, 16, 7, 16), s.FontSize(d.Type.Body))
+				Style(s.Width(s.Fill), s.Padding(13, 16, 7, 16), fontSize(d.Type.Body))
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(2), s.Padding(0, edge, edge, edge)).Children(func() {
 				if o.Tools != nil {
 					o.Tools()

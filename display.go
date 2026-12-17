@@ -24,7 +24,7 @@ func Badge[V ui.StringValue](v V, color s.Color) ui.Element {
 		bg, ink = color.Alpha(0.16), color
 	}
 	h := d.Type.Footnote * 1.65
-	return ui.Text(v).Style(s.FontSize(d.Type.Footnote), s.FontWeight(s.Semibold), s.TextColor(ink), s.SingleLine(true),
+	return ui.Text(v).Style(fontSize(d.Type.Footnote), s.FontWeight(s.Semibold), s.TextColor(ink), s.SingleLine(true),
 		s.Padding(d.Type.Footnote*0.2, h*0.42), s.Radius(h/2), s.Background(bg), s.NoShrink(true))
 }
 

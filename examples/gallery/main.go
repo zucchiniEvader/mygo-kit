@@ -24,6 +24,10 @@ func main() {
 			size = mygo.WindowOptions{Width: 402, Height: 800}
 		}
 	}
+	d := kit.Current()
+	if !d.Touch && d.StackBelow > 0 {
+		size.MinWidth = 360
+	}
 	a := gallery.New()
 	if id := os.Getenv("KIT_PAGE"); id != "" {
 		a.Nav.Open(id)
@@ -32,7 +36,7 @@ func main() {
 	mygo.App.WhenReady(func() {
 		mygo.App.SetMenu(a.Menu())
 		size.Title, size.TitleBarStyle, size.Content = "Gallery", mygo.TitleBarHiddenInset, ui.View(a.View)
-		if !kit.Current().Touch {
+		if !d.Touch && !d.SolidSurfaces {
 			size.Vibrancy = mygo.VibrancySidebar // behind the sidebar, which draws no background
 		}
 		mygo.NewWindow(size)

@@ -57,14 +57,21 @@ func ButtonWith[V ui.StringValue](label V, o ButtonOptions, onClick func()) ui.E
 		face = s.Pressed(s.Opacity(0.5))
 		ink, weight = s.Palette.Accent, s.Regular
 	}
+	c := ui.Current()
 	el := ui.ButtonBase().Style(
-		s.Height(h), s.Padding(0, pad), s.Gap(6), s.Radius(min(d.Metrics.ControlRadius, h/2)), s.NoShrink(true),
-		s.TextColor(ink), s.FontWeight(weight), face,
+		s.MinHeight(h), s.MaxWidth(s.Percent(100)), s.Padding(func() s.Edges {
+			x := pad
+			if stackLabels(c) {
+				x = min(pad, 8)
+			}
+			return s.Pad(4, x, 4, x)
+		}), s.Gap(6), s.Radius(min(d.Metrics.ControlRadius, h/2)), s.NoShrink(true),
+		s.TextColor(ink), s.FontWeight(weight), face, controlBorder(),
 	).OnClick(onClick).Children(func() {
 		if o.Icon != "" {
 			Icon(o.Icon, d.Metrics.Icon, ink, Medium)
 		}
-		ui.Text(say).Style(s.SingleLine(true))
+		ui.Text(say).Style(s.MinWidth(0), s.TextAlign(s.Center))
 	})
 	if o.Fill {
 		el.Style(s.Width(s.Fill))
@@ -93,7 +100,7 @@ func SmallIconButton(icon, label string, onClick func()) ui.Element {
 func iconButton(icon, label string, size, glyph float32, weight Weight, ink s.Color, onClick func()) ui.Element {
 	d := Current()
 	return ui.ButtonBase().Label(label).Tooltip(label).OnClick(onClick).Style(
-		s.Width(size), s.Height(size), s.Radius(min(d.Metrics.ControlRadius, size/2)), s.NoShrink(true),
+		s.Width(size), s.Height(size), s.Radius(min(d.Metrics.ControlRadius, size/2)), s.NoShrink(true), controlBorder(),
 		s.Hover(s.Background(d.Colors.FillHover)), s.Pressed(s.Background(d.Colors.FillPressed)),
 	).Children(func() { Icon(icon, glyph, ink, weight) })
 }
@@ -109,7 +116,7 @@ func RoundButton(icon, label string, onClick func()) ui.Element {
 	return ui.ButtonBase().Label(label).Tooltip(label).OnClick(onClick).Style(
 		s.Width(size), s.Height(size), s.Radius(size/2), s.NoShrink(true),
 		s.Background(s.Palette.Accent), s.Hover(s.Background(s.Palette.AccentHover)), s.Pressed(s.Background(s.Palette.AccentPressed)),
-		s.Disabled(s.Background(gray(0.5))),
+		s.Disabled(s.Background(gray(0.5))), controlBorder(),
 	).Children(func() { Icon(icon, float32(math.Round(float64(glyph))), s.Palette.AccentText, Bold) })
 }
 
@@ -143,13 +150,13 @@ func popUp(say func() string, o ButtonOptions, ink s.Color, menu func(m *ui.Menu
 		h = d.Metrics.ControlLarge
 	}
 	el := WithMenu(ui.ButtonBase(), menu).Style(
-		s.Height(h), s.Padding(0, 10), s.Gap(5), s.Radius(min(d.Metrics.ControlRadius, h/2)), s.TextColor(ink),
+		s.MinHeight(h), s.MaxWidth(s.Percent(100)), s.Padding(4, 10), s.Gap(5), s.Radius(min(d.Metrics.ControlRadius, h/2)), s.TextColor(ink), controlBorder(),
 		s.Hover(s.Background(d.Colors.FillHover)), s.Pressed(s.Background(d.Colors.FillPressed)),
 	).Children(func() {
 		if o.Icon != "" {
 			Icon(o.Icon, d.Metrics.Icon, s.Palette.Accent)
 		}
-		name := ui.Text(say).Style(s.SingleLine(true), s.MinWidth(0))
+		name := ui.Text(say).Style(s.MinWidth(0))
 		if o.Fill {
 			name.Style(s.Grow(1))
 		}
@@ -232,7 +239,17 @@ func slidingSegments(at *ui.Signal[int], labels []string, label string) ui.Eleme
 	r := min(d.Metrics.ControlRadius, h/2)
 	parts := ui.SegmentedBase(at)
 	group := parts.Group
-	group.Label(label).Style(s.Height(h), s.Padding(inset), s.Radius(r), s.Background(d.Colors.Fill), s.NoShrink(true))
+	c := ui.Current()
+	height := lineHeight(h, size)
+	// A single horizontal row cannot fit large labels in a phone form.
+	// Keep the same radio group, selection, focus and drag interactions.
+	stacked := ui.NewMemo(func() bool { return textScale(c) > 1.3 })
+	group.Label(label).Style(s.Dynamic(func() s.Attr {
+		if stacked.Get() {
+			return s.Of(s.Direction(s.Vertical), s.Width(s.Fill))
+		}
+		return s.Height(height())
+	}), s.Padding(inset), s.Radius(r), s.Background(d.Colors.Fill), s.NoShrink(true), controlBorder())
 
 	down := ui.NewSignal(false)
 	place := ui.Spring(func() float32 { return float32(at.Get()) }, slideSpring)
@@ -248,7 +265,7 @@ func slidingSegments(at *ui.Signal[int], labels []string, label string) ui.Eleme
 			held = ev.Button == 0
 		case ui.PointerMove:
 			for i, seg := range segments {
-				if b := seg.LayoutBounds(); held && ev.Window.X >= b.X && ev.Window.X < b.X+b.W && i != at.Peek() {
+				if b := seg.LayoutBounds(); held && b.Contains(ev.Window) && i != at.Peek() {
 					at.Set(i)
 				}
 			}
@@ -262,9 +279,9 @@ func slidingSegments(at *ui.Signal[int], labels []string, label string) ui.Eleme
 		for i, l := range labels {
 			seg := parts.Segment().Label(l)
 			segments[i] = seg.OnPointer(follow).Style(
-				s.NoShrink(true), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Radius(max(r-inset, 0)),
+				s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Radius(max(r-inset, 0)),
 			).Children(func() {
-				text := ui.Text(l).Style(s.SingleLine(true), s.NoShrink(true), s.FontSize(size), s.FontWeight(s.Medium))
+				text := ui.Text(l).Style(s.SingleLine(func() bool { return !stacked.Get() }), s.NoShrink(func() bool { return !stacked.Get() }), s.MinWidth(0), s.TextAlign(s.Center), fontSize(size), s.FontWeight(s.Medium))
 				if d.Touch {
 					text.Style(s.Dynamic(func() s.Attr {
 						if at.Get() == i {
@@ -275,14 +292,12 @@ func slidingSegments(at *ui.Signal[int], labels []string, label string) ui.Eleme
 				}
 				sizes[i] = text.Size()
 			})
-			if !d.Touch {
-				seg.Style(s.Padding(0, pad))
-			}
 		}
 	})
+	var widest *ui.Memo[float32]
 	if d.Touch {
 		// UIKit's are all as wide as the widest, or share the width given.
-		widest := ui.NewMemo(func() float32 {
+		widest = ui.NewMemo(func() float32 {
 			w := float32(0)
 			for i, v := range sizes {
 				l := v.Get().Width
@@ -293,9 +308,20 @@ func slidingSegments(at *ui.Signal[int], labels []string, label string) ui.Eleme
 			}
 			return float32(math.Ceil(float64(w))) + 2*pad
 		})
-		for _, seg := range segments {
-			seg.Style(s.MinWidth(widest.Get), s.Width(0), s.Grow(1))
-		}
+	}
+	for _, seg := range segments {
+		seg.Style(s.Dynamic(func() s.Attr {
+			if stacked.Get() {
+				return s.Of(s.Width(s.Fill), s.Padding(6, pad), s.MinHeight(h))
+			}
+			if widest == nil {
+				return s.Of(s.Height(s.Fill), s.Padding(0, pad))
+			}
+			// Keep labels legible on narrow phones by reducing the side
+			// padding before allowing the group to exceed its card.
+			room := c.Size().Get().Width - 2*(d.Metrics.Margin+d.Metrics.FormRow*0.3+inset)
+			return s.Of(s.Height(s.Fill), s.MinWidth(min(widest.Get(), max(0, room/float32(len(segments))))), s.Width(0), s.Grow(1))
+		}))
 	}
 	return group.Draw(func(p *ui.Painter, r ui.Rect) {
 		if at.Peek() < 0 || len(segments) == 0 {
@@ -311,6 +337,6 @@ func slidingSegments(at *ui.Signal[int], labels []string, label string) ui.Eleme
 			b = segments[i+1].LayoutBounds()
 		}
 		k, from := v-float32(i), group.LayoutBounds()
-		thumb.paint(p, ui.Rect{X: r.X + a.X - from.X + (b.X-a.X)*k, Y: r.Y + inset, W: a.W + (b.W-a.W)*k, H: r.H - 2*inset})
+		thumb.paint(p, ui.Rect{X: r.X + a.X - from.X + (b.X-a.X)*k, Y: r.Y + a.Y - from.Y + (b.Y-a.Y)*k, W: a.W + (b.W-a.W)*k, H: a.H + (b.H-a.H)*k})
 	})
 }

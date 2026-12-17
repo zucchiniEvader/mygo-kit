@@ -81,8 +81,9 @@ func Table[T any, K comparable, V ui.ListValue[T]](items V, key func(T) K, label
 	c, m := newChoice(), Current().Metrics
 	var t *ui.TableElement[T, K]
 	c.room(func() {
-		t = ui.Table(items, key, columns, cell).Select(selected).RowLabel(label).RowHeight(m.SidebarRow).
+		t = ui.Table(items, key, columns, cell).Select(selected).RowLabel(label).
 			Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
+		ui.Watch(lineHeight(m.SidebarRow, Current().Type.Body), func(h, _ float32) { t.RowHeight(h) })
 		t.Rows.SelectionColor(s.Palette.Inverse).SelectionTextColor(s.Palette.InverseText)
 		t.RoundRows() // after the colors, which start the rows' style over
 		t.Rows.FocusRing(false)
@@ -98,8 +99,9 @@ func Tree[T any, K comparable, V ui.ListValue[T]](roots V, key func(T) K, label 
 	var t *ui.TreeElement[T, K]
 	c.room(func() {
 		t = ui.Tree(roots, key, children, func(item T, _ ui.TreeRow) { row(item) }).
-			Select(selected).RowLabel(label).RowHeight(m.SidebarRow).
+			Select(selected).RowLabel(label).
 			Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
+		ui.Watch(lineHeight(m.SidebarRow, Current().Type.Body), func(h, _ float32) { t.RowHeight(h) })
 		t.SelectionColor(s.Palette.Inverse).SelectionTextColor(s.Palette.InverseText)
 		t.FocusRing(false)
 		c.follow(t.Element)
@@ -128,7 +130,7 @@ func SidebarButton(icon, label string, selected func() bool, onClick func()) ui.
 	d := Current()
 	side := d.Metrics.SidebarRow * 0.28
 	return ui.ButtonBase().Label(label).OnClick(onClick).Style(
-		s.Width(s.Fill), s.Height(d.Metrics.SidebarRow), s.Padding(0, side), s.Gap(side), s.Align(s.Center), s.Justify(s.Start), s.Radius(d.Metrics.RowRadius),
+		s.Width(s.Fill), s.MinHeight(d.Metrics.SidebarRow), s.Padding(0, side), s.Gap(side), s.Align(s.Center), s.Justify(s.Start), s.Radius(d.Metrics.RowRadius),
 		s.Background(func() s.Color {
 			if selected != nil && selected() {
 				return d.Colors.Selected
@@ -138,7 +140,7 @@ func SidebarButton(icon, label string, selected func() bool, onClick func()) ui.
 		s.Hover(s.Background(d.Colors.FillHover)), s.Pressed(s.Background(d.Colors.FillPressed)),
 	).Children(func() {
 		Icon(icon, d.Metrics.Icon+1, s.Palette.Accent)
-		ui.Text(label).Style(s.SingleLine(true), s.MinWidth(0))
+		ui.Text(label).Style(s.MinWidth(0), sidebarWeight(d, selected))
 	})
 }
 
@@ -172,18 +174,66 @@ type Group struct {
 // show even where their group is collapsed. Without a word it returns the
 // groups as they are, and where nothing matches one that says so.
 func Matching(groups []Group, query string) []Group {
+	return matching(groups, query, nil)
+}
+
+// A Navigation keeps one normalized label per position while searching.
+// Check the original before reusing it, as groups can move or be renamed.
+type searchLabel struct{ original, lower string }
+
+func matching(groups []Group, query string, cache *[]searchLabel) []Group {
 	words := strings.Fields(strings.ToLower(query))
 	if len(words) == 0 {
+		if cache != nil {
+			*cache = nil
+		}
 		return groups
 	}
+	var labels []searchLabel
+	if cache != nil {
+		n := 0
+		for _, g := range groups {
+			n += len(g.Items)
+		}
+		if n < len(*cache) {
+			clear((*cache)[n:])
+		}
+		*cache = slices.Grow(*cache, max(0, n-len(*cache)))[:n]
+		labels = *cache
+	}
 	var out []Group
+	var missing []string
 	for _, g := range groups {
-		var found []Item
-		for _, it := range g.Items {
-			in := strings.ToLower(g.Title + "\n" + it.Label)
-			if !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(in, w) }) {
-				found = append(found, it)
+		// A word in the title matches every item. Only look up the rest
+		// in each label, without joining or folding the title per row.
+		title := strings.ToLower(g.Title)
+		missing = missing[:0]
+		for _, word := range words {
+			if !strings.Contains(title, word) {
+				missing = append(missing, word)
 			}
+		}
+		var found []Item
+		if len(missing) == 0 {
+			found = slices.Clone(g.Items)
+		} else {
+			for i, it := range g.Items {
+				var label string
+				if labels == nil {
+					label = strings.ToLower(it.Label)
+				} else {
+					if labels[i].original != it.Label {
+						labels[i] = searchLabel{it.Label, strings.ToLower(it.Label)}
+					}
+					label = labels[i].lower
+				}
+				if !slices.ContainsFunc(missing, func(w string) bool { return !strings.Contains(label, w) }) {
+					found = append(found, it)
+				}
+			}
+		}
+		if labels != nil {
+			labels = labels[len(g.Items):]
 		}
 		if len(found) > 0 {
 			g.Items, g.Collapsed, g.Footer = found, nil, nil
@@ -205,12 +255,85 @@ func SourceList(label string, selected *ui.Signal[string], groups func() []Group
 	return list
 }
 
+func sidebarWeight(d *Design, selected func() bool) s.Attr {
+	if !d.EmphasizeSelection || selected == nil {
+		return s.Attr{}
+	}
+	return s.Dynamic(func() s.Attr {
+		if selected() {
+			return s.FontWeight(s.Semibold)
+		}
+		return s.Attr{}
+	})
+}
+
+// Item indices are nonnegative. A group may also contribute a heading,
+// an empty message and a footer, none of which is a keyboard destination.
+const (
+	sourceTitle = -1 - iota
+	sourceEmpty
+	sourceFooter
+)
+
+type sourceRow struct {
+	group          *Group
+	section, index int
+}
+
+type sourceKey struct {
+	id            string
+	section, kind int
+}
+
+func (r sourceRow) key() sourceKey {
+	if r.index >= 0 {
+		return sourceKey{id: r.group.Items[r.index].ID}
+	}
+	return sourceKey{section: r.section, kind: r.index}
+}
+
+// sourceRows keeps just the positions. The virtual list makes controls,
+// event handlers and bindings only for the visible rows.
+func sourceRows(groups []Group) []sourceRow {
+	count := 0
+	for _, g := range groups {
+		if g.Title != "" {
+			count++
+		}
+		if !g.hidden() {
+			count += len(g.Items) + 2
+		}
+	}
+	out := make([]sourceRow, 0, count)
+	for i, g := range groups {
+		add := func(j int) { out = append(out, sourceRow{&g, i, j}) }
+		if g.Title != "" {
+			add(sourceTitle)
+		}
+		if g.hidden() {
+			continue
+		}
+		if len(g.Items) == 0 && g.Empty != "" {
+			add(sourceEmpty)
+		}
+		for j := range g.Items {
+			add(j)
+		}
+		if g.Footer != nil {
+			add(sourceFooter)
+		}
+	}
+	return out
+}
+
 // sourceList returns the list and what its keys do, for a field that gives
 // it some of its own.
 func sourceList(label string, selected *ui.Signal[string], groups func() []Group, onOpen func(id string)) (ui.Element, func(ui.KeyEvent) bool) {
 	d, c := Current(), newChoice()
 	m := d.Metrics
-	rows := map[string]ui.Element{}
+	var rows []sourceRow
+	var sections []Group
+	var list *ui.ListElement[sourceRow, sourceKey]
 	open := func(id string) {
 		selected.Set(id)
 		if onOpen != nil {
@@ -218,30 +341,36 @@ func sourceList(label string, selected *ui.Signal[string], groups func() []Group
 		}
 	}
 
-	list := ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).
-		Role(ui.RoleListBox).Label(label).Focusable().FocusRing(false)
-	c.follow(list)
 	keys := func(k ui.KeyEvent) bool {
 		if k.Mods != 0 {
 			return false
 		}
-		// at is the chosen one among the rows there are, or the next one after
-		// it where its group hides it.
-		var ids []string
+		switch k.Key {
+		case ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown, ui.KeyHome, ui.KeyEnd, ui.KeyEnter:
+		default:
+			return false
+		}
+		id := selected.Peek()
+		at := slices.IndexFunc(rows, func(r sourceRow) bool {
+			return r.index >= 0 && r.group.Items[r.index].ID == id
+		})
 		var around *ui.Signal[bool]
-		at, gone := -1, false
-		for _, g := range ui.Untrack(groups) {
-			hidden := g.Collapsed != nil && g.Collapsed.Peek()
-			for _, it := range g.Items {
-				if it.ID == selected.Peek() {
-					at, gone, around = len(ids), hidden, g.Collapsed
-				}
-				if !hidden {
-					ids = append(ids, it.ID)
+		hidden := false
+		if at >= 0 {
+			around = rows[at].group.Collapsed
+		} else {
+			// A hidden selection sits just before the next section, even
+			// when its group has no visible title.
+			for section, g := range sections {
+				if g.Collapsed != nil && g.Collapsed.Peek() &&
+					slices.ContainsFunc(g.Items, func(it Item) bool { return it.ID == id }) {
+					hidden, around = true, g.Collapsed
+					at, _ = slices.BinarySearchFunc(rows, section+1, func(r sourceRow, i int) int { return r.section - i })
+					break
 				}
 			}
 		}
-		to := at
+		to, step := at, 1
 		switch k.Key {
 		case ui.KeyLeft, ui.KeyRight:
 			if around == nil {
@@ -249,37 +378,43 @@ func sourceList(label string, selected *ui.Signal[string], groups func() []Group
 			}
 			around.Set(k.Key == ui.KeyLeft)
 			return true
-		case ui.KeyDown:
-			if !gone {
-				to++
-			}
-		case ui.KeyUp:
-			to--
 		case ui.KeyHome:
 			to = 0
 		case ui.KeyEnd:
-			to = len(ids) - 1
+			to, step = len(rows)-1, -1
+		case ui.KeyUp:
+			if at >= 0 {
+				to, step = at-1, -1
+			}
+		case ui.KeyDown:
+			if !hidden {
+				to++
+			}
 		case ui.KeyEnter:
-			if gone {
+			if hidden {
 				return false
 			}
-		default:
-			return false
 		}
-		if len(ids) == 0 {
-			return false
+		if at < 0 && (k.Key == ui.KeyUp || k.Key == ui.KeyEnter) {
+			to = 0
+		}
+		for to >= 0 && to < len(rows) && rows[to].index < 0 {
+			to += step
+		}
+		if to < 0 || to >= len(rows) {
+			if at < 0 || hidden {
+				return false
+			}
+			to = at
 		}
 		c.keyboard.Set(true)
-		id := ids[min(max(to, 0), len(ids)-1)]
-		if id != selected.Peek() {
-			open(id)
-		}
-		if row, ok := rows[id]; ok && row.Valid() {
-			row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+		next := rows[to].group.Items[rows[to].index].ID
+		list.ScrollTo(to, 0)
+		if next != id {
+			open(next)
 		}
 		return true
 	}
-	list.OnKey(keys)
 
 	side := m.SidebarRow * 0.28
 	item := func(it Item, indent float32) {
@@ -315,9 +450,9 @@ func sourceList(label string, selected *ui.Signal[string], groups func() []Group
 					return s.Palette.Accent
 				})
 			}
-			ui.Text(it.Label).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+			ui.Text(it.Label).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), sidebarWeight(d, chosen))
 			if it.Badge != nil {
-				ui.Text(it.Badge).Style(s.FontSize(d.Type.Footnote), s.TextColor(quiet))
+				ui.Text(it.Badge).Style(fontSize(d.Type.Footnote), s.TextColor(quiet))
 			}
 			if it.Trailing != nil {
 				it.Trailing()
@@ -326,22 +461,17 @@ func sourceList(label string, selected *ui.Signal[string], groups func() []Group
 		if it.Menu != nil {
 			withContextMenu(row, it.Menu)
 		}
-		rows[it.ID] = row
 	}
 
-	// title is a group's, which returns how far its items go in.
-	title := func(g Group, first bool) float32 {
-		if g.Title == "" {
-			return 0
-		}
-		top, glyph, indent := float32(12), m.Icon+1, float32(0)
+	title := func(g Group, first bool) {
+		top, glyph := float32(12), m.Icon+1
 		if first {
 			top = 4
 		}
-		look := s.Of(s.FontSize(d.Type.Footnote), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted))
+		look := s.Of(fontSize(d.Type.Footnote), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted))
 		row := ui.Row().Group().Label(g.Title).Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(side), s.NoShrink(true), s.Padding(0, side))
 		if g.Icon != "" {
-			look, indent = s.FontWeight(s.Medium), glyph+side
+			look = s.FontWeight(s.Medium)
 			row.Style(s.MinHeight(m.SidebarRow), s.Radius(m.RowRadius))
 			if !first {
 				row.Style(s.Margin(6, 0, 0, 0))
@@ -384,31 +514,32 @@ func sourceList(label string, selected *ui.Signal[string], groups func() []Group
 					s.GroupHover(s.Opacity(1), s.MaxWidth(200)), s.FocusWithin(s.Opacity(1), s.MaxWidth(200))).Children(g.Actions)
 			}
 		})
-		return indent
 	}
 
-	list.Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Padding(2, 10, 10), s.Gap(1)).Children(func() {
-			ui.Dynamic(func() {
-				clear(rows)
-				for i, g := range groups() {
-					indent := title(g, i == 0)
-					ui.Show(func() bool { return !g.hidden() }, func() {
-						ui.Column().Style(s.Width(s.Fill), s.Gap(1), s.NoShrink(true)).Children(func() {
-							if len(g.Items) == 0 && g.Empty != "" {
-								Footnote(g.Empty).Style(s.Padding(6, side, 6, side+indent))
-							}
-							for _, it := range g.Items {
-								item(it, indent)
-							}
-							if g.Footer != nil {
-								ui.Row().Style(s.Width(s.Fill), s.Padding(0, side, 0, indent), s.NoShrink(true)).Children(g.Footer)
-							}
-						})
-					}, nil)
-				}
-			})
-		})
-	})
-	return list, keys
+	list = ui.List(func() []sourceRow {
+		sections = groups()
+		rows = sourceRows(sections)
+		return rows
+	}, sourceRow.key, func(r sourceRow, _ ui.ListRow) {
+		g := r.group
+		indent := float32(0)
+		if g.Icon != "" && g.Title != "" {
+			indent = m.Icon + 1 + side
+		}
+		switch r.index {
+		case sourceTitle:
+			title(*g, r.section == 0)
+		case sourceEmpty:
+			Footnote(g.Empty).Style(s.Padding(6, side, 6, side+indent))
+		case sourceFooter:
+			ui.Row().Style(s.Width(s.Fill), s.Padding(0, side, 0, indent), s.NoShrink(true)).Children(g.Footer)
+		default:
+			item(g.Items[r.index], indent)
+		}
+	}).EstimatedRowHeight(m.SidebarRow+1).RowStyle(s.Padding(0, 10, 1)).
+		Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Role(ui.RoleListBox).Label(label)
+	el := list.Element.Focusable().FocusRing(false)
+	c.follow(el)
+	el.OnKey(keys)
+	return el, keys
 }

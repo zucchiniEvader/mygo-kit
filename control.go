@@ -26,7 +26,7 @@ func Toggle(on *ui.Signal[bool], label string) ui.Element {
 				return d.Colors.SwitchOn
 			}
 			return d.Colors.SwitchOff
-		}), ui.Animate(slide),
+		}), ui.Animate(slide), controlBorder(),
 	)
 	ui.Watch(on.Get, func(_, _ bool) { tick() })
 	down := ui.NewSignal(false)
@@ -52,13 +52,13 @@ func Checkbox(on *ui.Signal[bool], label string) ui.Element {
 	if !d.Touch {
 		return ui.Checkbox(on, label)
 	}
-	return ui.CheckboxBase(on).Style(s.Gap(10), s.Align(s.Center), s.MinHeight(d.Metrics.Control)).Children(func() {
+	return ui.CheckboxBase(on).Label(label).Style(s.NoShrink(false), s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Gap(10), s.Align(s.Center), s.MinHeight(d.Metrics.Control)).Children(func() {
 		ui.Show(on, func() {
 			Icon("checkmark.circle.fill", 24, s.Palette.Accent)
 		}, func() {
 			Icon("circle", 24, s.Palette.TextMuted, LightWeight)
 		})
-		ui.Text(label)
+		ui.Text(label).Style(s.MinWidth(0))
 	})
 }
 
@@ -72,7 +72,7 @@ func Radios[T comparable](label string, value *ui.Signal[T], options ...Option[T
 				continue
 			}
 			ui.RadioBase(value, o.Value).Style(s.Width(s.Fill), s.MinHeight(d.Metrics.SidebarRow), s.Align(s.Center)).Children(func() {
-				ui.Text(o.Label).Style(s.Grow(1))
+				ui.Text(o.Label).Style(s.Grow(1), s.MinWidth(0))
 				ui.Show(func() bool { return value.Get() == o.Value }, func() {
 					Icon("checkmark", 17, s.Palette.Accent, Semibold)
 				})
@@ -121,10 +121,20 @@ func choiceRow(row ui.Element, on, off string, chosen func() bool, label, note s
 		s.Background(face), s.Hover(s.Background(d.Colors.Fill)), s.Checked(s.Background(d.Colors.Selected)),
 	).Children(func() {
 		ui.Show(chosen, func() { Icon(on, d.Metrics.Icon, s.Palette.Accent) }, func() { Icon(off, d.Metrics.Icon, s.Palette.TextMuted) })
-		ui.Text(label).Style(s.Grow(1), s.MinWidth(0))
-		if note != "" {
-			ui.Text(note).Style(s.FontSize(d.Type.Callout), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.NoShrink(true))
+		if note == "" {
+			ui.Text(label).Style(s.Grow(1), s.MinWidth(0))
+			return
 		}
+		c := ui.Current()
+		ui.Row().Style(s.MinWidth(0), s.Grow(1), s.Dynamic(func() s.Attr {
+			if textScale(c) > 1.3 || c.Size().Get().Width < 360 {
+				return s.Of(s.Direction(s.Vertical), s.Align(s.Start), s.Gap(4))
+			}
+			return s.Of(s.Align(s.Center), s.Gap(10))
+		})).Children(func() {
+			ui.Text(label).Style(s.Grow(1), s.MinWidth(0))
+			ui.Text(note).Style(fontSize(d.Type.Callout), s.TextColor(s.Palette.TextMuted), s.MaxWidth(s.Percent(100)))
+		})
 	})
 }
 
@@ -137,7 +147,7 @@ func Slider(value *ui.Signal[float64], lo, hi float64, label string) ui.Element 
 	}
 	m := d.Metrics
 	el := ui.SliderBase(value, lo, hi).Label(label).FocusRing(false).
-		Style(s.Height(max(m.SliderKnobH+4, 20)), s.Width(180))
+		Style(s.Height(max(m.SliderKnobH+4, 20, m.SliderHeight)), s.Width(180))
 	down := ui.NewSignal(false)
 	el.OnPress(func(on bool) { down.Set(on) })
 	thumb := newLens(el, down, nil, lens{
@@ -171,12 +181,12 @@ func Stepper(value *ui.Signal[float64], lo, hi, step float64, label string) ui.E
 	}
 	half := func(icon, word string, by float64, end func(v float64) bool) {
 		ui.ButtonBase().Label(sayWith(word, "label", label)).Disabled(func() bool { return end(value.Get()) }).
-			Style(s.Width(47), s.Height(32), s.Pressed(s.Background(d.Colors.FillPressed))).
+			Style(s.Width(46.5), s.Height(32), s.Pressed(s.Background(d.Colors.FillPressed))).
 			OnClick(func() { value.Set(min(max(value.Peek()+by, lo), hi)); tick() }).
 			Children(func() { Icon(icon, 15, s.Palette.Text, Medium) })
 	}
 	return ui.Row().Role(ui.RoleGroup).Label(label).
-		Style(s.Radius(16), s.Background(d.Colors.Fill), s.Overflow(s.Clip), s.NoShrink(true), s.Align(s.Center)).
+		Style(s.Radius(16), s.Background(d.Colors.Fill), controlBorder(), s.Overflow(s.Clip), s.NoShrink(true), s.Align(s.Center)).
 		Children(func() {
 			half("minus", "decrease", -step, func(v float64) bool { return v <= lo })
 			ui.Box().Style(s.Width(1), s.Height(18), s.Background(s.Palette.Border))
@@ -189,11 +199,8 @@ func field() s.Attr {
 	d := Current()
 	st := s.Of(
 		s.Width(s.Fill), s.Radius(d.Metrics.FieldRadius), s.Background(d.Colors.Field),
-		s.BorderWidth(1), s.BorderColor(d.Colors.FieldBorder),
+		s.BorderWidth(1), s.BorderColor(d.Colors.FieldBorder), controlBorder(),
 	)
-	if d.Touch {
-		return s.Of(st, unlit)
-	}
 	// AppKit rings the field taking the keys, however it got them.
 	return s.Of(st, s.Focused(s.BorderColor(s.Palette.Accent), s.Shadow(s.BoxShadow{Spread: 2.5, Color: s.Palette.Focus})))
 }
@@ -206,21 +213,21 @@ var unlit = s.Of(s.BorderWidth(0), s.CaretColor(s.Palette.Accent), s.Placeholder
 // card of the Section is the field's. One by itself is such a card.
 func faceOf(height, pad float32) s.Attr {
 	d := Current()
-	if !d.Touch {
+	if !d.Touch || d.SolidSurfaces {
 		return s.Of(field(), s.MinHeight(height), s.Padding(pad*0.75, pad))
 	}
 	face := s.Of(s.Width(s.Fill), s.Radius(0), s.Background(s.Transparent), s.MinHeight(d.Metrics.FormRow*0.7), s.Padding(6, 0), unlit)
 	if section != nil {
 		return face
 	}
-	return s.Of(face, s.Radius(d.Metrics.CardRadius), s.Background(d.Colors.Card), s.MinHeight(max(height, d.Metrics.FormRow)), s.Padding(14, d.Metrics.FormRow*0.3))
+	return s.Of(face, s.Radius(d.Metrics.CardRadius), s.Background(d.Colors.Card), s.MinHeight(max(height, d.Metrics.FormRow)), s.Padding(14, d.Metrics.FormRow*0.3), controlBorder())
 }
 
 func line(t *ui.TextInputElement, placeholder string) *ui.TextInputElement {
 	m := Current().Metrics
 	t.Placeholder(placeholder).Label(placeholder).FocusRing(false).Style(faceOf(m.Field, m.Field*0.3))
-	if !Current().Touch {
-		t.Style(s.Height(m.Field), s.Padding(0, m.Field*0.3))
+	if !Current().Touch || Current().SolidSurfaces {
+		t.Style(s.Height(lineHeight(m.Field, Current().Type.Body)), s.Padding(0, m.Field*0.3))
 	}
 	return t
 }
@@ -241,11 +248,11 @@ func SecureField(value *ui.Signal[string], placeholder string) *ui.TextInputElem
 func SearchField(query *ui.Signal[string], placeholder string) *ui.TextInputElement {
 	d := Current()
 	m := d.Metrics
-	if d.Touch {
+	if d.Touch && !d.SolidSurfaces {
 		return glassSearch(query, placeholder)
 	}
 	t := ui.SearchField(query).Placeholder(placeholder)
-	t.Label(placeholder).FocusRing(false).Style(field(), s.Height(m.Field), s.Radius(min(m.ControlRadius, m.Field/2)))
+	t.Label(placeholder).FocusRing(false).Style(field(), s.MinHeight(m.Field), s.Padding(0, 26, 0, 28), s.Height(lineHeight(m.Field, d.Type.Body)), s.Radius(min(m.ControlRadius, m.Field/2)))
 	return t
 }
 
@@ -253,9 +260,9 @@ func glassSearch(query *ui.Signal[string], placeholder string) *ui.TextInputElem
 	d := Current()
 	h := d.Metrics.Field
 	t := ui.TextInputBase(query).Placeholder(placeholder).Search().ReturnKey(ui.ReturnSearch)
-	t.Label(placeholder).FocusRing(false).Style(s.Width(s.Fill), s.Height(h), s.Padding(0, 40), s.Radius(h/2), s.CaretColor(s.Palette.Accent))
+	t.Label(placeholder).FocusRing(false).Style(s.Width(s.Fill), s.Height(lineHeight(h, d.Type.Body)), s.Padding(0, 40), s.Radius(h/2), s.CaretColor(s.Palette.Accent))
 	if section != nil {
-		t.Style(s.Background(d.Colors.Field))
+		t.Style(s.Background(d.Colors.Field), controlBorder())
 	} else {
 		onGlass(t.Element, h/2, true)
 	}

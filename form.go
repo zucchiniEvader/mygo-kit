@@ -45,9 +45,23 @@ func page(fn func(), size func(height float32)) ui.Element {
 	m := Current().Metrics
 	el := ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0))
 	over.Scrolls(el)
-	top := over.Height + m.Margin*0.6
+	top, below := over.Height+m.Margin*0.6, over.Below
+	pad := s.Padding(top, m.Margin, m.Margin*2+below, m.Margin)
+	if below > 0 {
+		// Keep enlarged labels clear of floating tools even mid-scroll.
+		// Move the inset from the content to the viewport without remounting it.
+		c, d := ui.Current(), Current()
+		inset := ui.NewMemo(func() float32 {
+			if stackLabels(c) || d.SolidSurfaces {
+				return below
+			}
+			return 0
+		})
+		el.Style(s.Margin(func() s.Edges { return s.Pad(0, 0, inset.Get(), 0) }))
+		pad = s.Padding(func() s.Edges { return s.Pad(top, m.Margin, m.Margin*2+below-inset.Get(), m.Margin) })
+	}
 	return el.Children(func() {
-		all := ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.NoShrink(true), s.Padding(top, m.Margin, m.Margin*2+over.Below, m.Margin)).Children(func() {
+		all := ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.NoShrink(true), pad).Children(func() {
 			col := ui.Column().Style(s.Width(s.Fill), s.Gap(m.Margin*1.1))
 			if m.FormWidth > 0 {
 				col.Style(s.MaxWidth(m.FormWidth))
@@ -123,7 +137,7 @@ func Row(title string, trailing func()) ui.Element {
 
 // ValueRow is a Row saying a value.
 func ValueRow[V ui.StringValue](title string, value V) ui.Element {
-	return Row(title, func() { Secondary(value).Style(s.SingleLine(true)) })
+	return Row(title, func() { Secondary(value).Style(s.MinWidth(0)) })
 }
 
 // RowWith is Row with options.
@@ -131,19 +145,39 @@ func RowWith(o RowOptions) ui.Element {
 	d := Current()
 	side := d.Metrics.FormRow * 0.3
 	el := CustomRow(func() {
-		if o.Icon != "" {
-			tile(o.Icon, o.IconColor)
-		}
-		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
-			ui.Text(o.Title)
-			if o.Detail != nil {
-				Footnote(o.Detail)
-			} else if o.Subtitle != "" {
-				Footnote(o.Subtitle)
+		c := ui.Current()
+		label := func() {
+			if o.Icon != "" {
+				tile(o.Icon, o.IconColor)
 			}
-		})
-		if o.Trailing != nil {
-			o.Trailing()
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
+				ui.Text(o.Title)
+				if o.Detail != nil {
+					Footnote(o.Detail)
+				} else if o.Subtitle != "" {
+					Footnote(o.Subtitle)
+				}
+			})
+		}
+		if o.Trailing == nil {
+			label()
+		} else {
+			// Keep the label and its icon together. At accessibility sizes
+			// give the value and its controls a line of their own.
+			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(side*0.8), s.Dynamic(func() s.Attr {
+				if stackLabels(c) {
+					return s.Of(s.Direction(s.Vertical), s.Align(s.Stretch))
+				}
+				return s.Align(s.Center)
+			})).Children(func() {
+				ui.Row().Style(s.MinWidth(0), s.Align(s.Center), s.Gap(side*0.8), s.Dynamic(func() s.Attr {
+					if stackLabels(c) {
+						return s.Width(s.Fill)
+					}
+					return s.Grow(1)
+				})).Children(label)
+				ui.Row().Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Gap(side*0.8), s.Align(s.Center), s.Wrap(func() bool { return stackLabels(c) })).Children(o.Trailing)
+			})
 		}
 		if o.Disclosure {
 			Icon("chevron.right", d.Type.Body*0.75, s.Palette.TextMuted, Semibold)

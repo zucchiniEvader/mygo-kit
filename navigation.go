@@ -53,8 +53,10 @@ type Navigation struct {
 	SidebarHidden                *ui.Signal[bool]
 	SidebarWidth, InspectorWidth *ui.Signal[float32]
 
-	router *ui.Router
-	search *ui.TextInputElement
+	router      *ui.Router
+	stackWindow *ui.Context
+	search      *ui.TextInputElement
+	labels      []searchLabel
 }
 
 // NewNavigation returns a Navigation that shows the item selected names.
@@ -79,6 +81,19 @@ func (n *Navigation) Searching() bool {
 // the sidebar for it.
 func (n *Navigation) FocusSearch() {
 	n.SidebarHidden.Set(false)
+	if n.Search == nil {
+		return
+	}
+	if n.stackWindow != nil && n.router.CanGoBack() {
+		// Wait for the root page to own the field again before focusing.
+		n.router.Back()
+		n.stackWindow.Post(n.focusField)
+		return
+	}
+	n.focusField()
+}
+
+func (n *Navigation) focusField() {
 	if n.search != nil && n.search.Valid() {
 		n.search.Focus()
 		n.search.SetTextSelection(0, len([]rune(n.Search.Peek())))
@@ -90,12 +105,20 @@ func (n *Navigation) groups() []Group {
 	if n.Search == nil {
 		return n.Groups()
 	}
-	return Matching(n.Groups(), n.Search.Get())
+	return matching(n.Groups(), n.Search.Get(), &n.labels)
 }
 
 // Open shows an item, on a phone as a page over the list.
 func (n *Navigation) Open(id string) {
 	n.Selected.Set(id)
+	n.showItem(id)
+}
+
+func (n *Navigation) showItem(id string) {
+	if id == "" {
+		n.router.Back()
+		return
+	}
 	if n.router.Path() != "/" {
 		n.router.Replace(itemPath(id))
 	} else {
@@ -121,7 +144,13 @@ func (n *Navigation) title(id string) string {
 
 // View makes the navigation, which fills the window.
 func (n *Navigation) View() {
-	if !Current().Touch {
+	d := Current()
+	if d.Parts.Navigation != nil {
+		d.Parts.Navigation(n)
+		return
+	}
+	limit := d.stackWidth()
+	if limit <= 0 {
 		n.split()
 		return
 	}
@@ -129,8 +158,17 @@ func (n *Navigation) View() {
 	// screens, and a router showing its pages there before that shows no
 	// navigation bar: MyGo tells UIKit of the pages once, and UIKit has
 	// nowhere to put them yet.
+	// Returning to the list keeps Selected. Preserve that root until the
+	// user chooses again, even if the window crosses the breakpoint.
 	size := ui.Current().Size()
-	ui.DynamicOn(func() [2]bool { return [2]bool{size.Get().Width > 0, Compact()} }, func(now [2]bool) {
+	initial := true
+	ui.Watch(n.Selected.Get, func(id, _ string) {
+		if n.router.Path() != "/" || !initial && size.Get().Width >= limit {
+			n.showItem(id)
+		}
+		initial = false
+	})
+	ui.DynamicOn(func() [2]bool { w := size.Get().Width; return [2]bool{w > 0, w < limit} }, func(now [2]bool) {
 		switch {
 		case !now[0]:
 		case now[1]:
@@ -139,6 +177,13 @@ func (n *Navigation) View() {
 			n.split()
 		}
 	})
+}
+
+func (d *Design) stackWidth() float32 {
+	if d.StackBelow == 0 && d.Touch {
+		return 600
+	}
+	return d.StackBelow
 }
 
 var fill = s.Of(s.Width(s.Fill), s.Height(s.Fill))
@@ -158,10 +203,12 @@ func (n *Navigation) split() {
 
 // pane is a side panel's face: the window's material, or a color where it
 // has none.
-func pane() s.Attr {
-	d, vibrant := Current(), ui.Current().Vibrancy()
-	return s.Of(fill, s.Background(func() s.Color {
-		if vibrant.Get() {
+func pane() ui.Element {
+	d, c := Current(), ui.Current()
+	vibrant := c.Vibrancy()
+	transparent := func() bool { return !d.SolidSurfaces && vibrant.Get() && !c.Preferences().ReduceTransparency }
+	el := ui.Column().Style(fill, s.Background(func() s.Color {
+		if transparent() {
 			return s.Transparent
 		}
 		if d.Touch {
@@ -169,11 +216,22 @@ func pane() s.Attr {
 		}
 		return s.Palette.Surface
 	}))
+	// Native glass samples below the window surface. It belongs in a
+	// transparent pane, never over text painted in the same scene.
+	if c.NativeGlassSupported() && !d.SolidSurfaces {
+		el.Children(func() {
+			ui.Show(transparent, func() {
+				ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0)).
+					PassThrough(true).AccessHidden(true).NativeGlass(ui.NativeGlassSpec{})
+			})
+		})
+	}
+	return el
 }
 
 func (n *Navigation) sidebar() {
 	m := Current().Metrics
-	ui.Column().Style(pane()).Children(func() {
+	pane().Children(func() {
 		// On macOS the traffic lights sit over the start of this row.
 		ui.Row().DragWindow().Style(s.Width(s.Fill), s.Height(m.Toolbar), s.Padding(0, 12), s.Align(s.Center), s.Justify(s.End), s.NoShrink(true)).Children(func() {
 			IconButton("sidebar.leading", say("hideSidebar"), n.ToggleSidebar)
@@ -200,7 +258,14 @@ func (n *Navigation) sidebar() {
 		if n.SidebarTop != nil {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(0, 10, 2), s.NoShrink(true)).Children(n.SidebarTop)
 		}
-		list, keys = sourceList(n.Title, n.Selected, n.groups, n.OnOpen)
+		list, keys = sourceList(n.Title, n.Selected, n.groups, func(id string) {
+			if Current().stackWidth() > 0 {
+				n.showItem(id) // also when reselecting the row after Back
+			}
+			if n.OnOpen != nil {
+				n.OnOpen(id)
+			}
+		})
 		if n.SidebarBottom != nil {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(8, 18, 12), s.NoShrink(true)).Children(n.SidebarBottom)
 		}
@@ -227,7 +292,14 @@ func (n *Navigation) page(id func() string) {
 	over = outer
 
 	top := s.Of(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Height(bar.Height))
-	ui.Show(bar.under, func() { ui.Box().Style(top).Material(glass.ScrollEdge{Hard: true}) }, nil)
+	ui.Show(bar.under, func() {
+		edge := ui.Box().Style(top)
+		if d.SolidSurfaces {
+			edge.Style(s.Background(d.Colors.Grouped))
+		} else {
+			edge.Material(glass.ScrollEdge{Hard: true})
+		}
+	}, nil)
 	title := ui.Current().TitleBar()
 	ui.Row().DragWindow().Style(top, s.Align(s.Center), s.Gap(10), s.Padding(func() s.Edges {
 		left := d.Metrics.Margin
@@ -245,9 +317,9 @@ func (n *Navigation) page(id func() string) {
 			})
 		}, nil)
 		ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-			ui.Text(func() string { return n.title(id()) }).Style(s.FontSize(d.Type.Headline), s.FontWeight(s.Bold), s.SingleLine(true)).Role(ui.RoleHeading)
+			ui.Text(func() string { return n.title(id()) }).Style(barFont(d.Type.Headline), s.FontWeight(s.Bold), s.SingleLine(true)).Role(ui.RoleHeading)
 			if n.Subtitle != nil {
-				Footnote(func() string { return n.Subtitle(id()) }).Style(s.SingleLine(true))
+				Footnote(func() string { return n.Subtitle(id()) }).Style(barFont(d.Type.Footnote), s.SingleLine(true))
 			}
 		})
 		n.tools(ui.Untrack(id))
@@ -262,7 +334,7 @@ func (n *Navigation) tools(id string) {
 
 func (n *Navigation) inspector() {
 	d := Current()
-	ui.Column().Style(pane()).Children(func() {
+	pane().Children(func() {
 		ui.Row().DragWindow().Style(s.Width(s.Fill), s.Height(d.Metrics.Toolbar), s.Padding(0, 12), s.Align(s.Center), s.Justify(s.End), s.NoShrink(true)).Children(func() {
 			IconButton("sidebar.trailing", say("hideInspector"), func() { n.InspectorShown.Set(false) })
 		})
@@ -280,6 +352,8 @@ const toolsUp = 16
 // stack is the navigation of a phone.
 func (n *Navigation) stack() {
 	d := Current()
+	n.stackWindow = ui.Current()
+	ui.OnCleanup(func() { n.stackWindow = nil })
 	n.router.SystemStack = true
 	ui.Column().Style(fill, s.Background(d.Colors.Grouped)).Children(func() {
 		n.router.View(func(r *ui.Route) {
@@ -336,22 +410,26 @@ func (n *Navigation) rows(g Group) {
 		CustomRow(func() { Secondary(g.Empty) })
 	}
 	for _, it := range g.Items {
-		RowWith(RowOptions{Title: it.Label, Icon: it.Icon, Disclosure: true, OnClick: func() {
+		o := RowOptions{Title: it.Label, Icon: it.Icon, Disclosure: true, OnClick: func() {
 			n.Open(it.ID)
 			if n.OnOpen != nil {
 				n.OnOpen(it.ID)
 			}
-		}, Trailing: func() {
-			if it.Badge != nil {
-				Secondary(it.Badge)
+		}}
+		if it.Badge != nil || it.Trailing != nil || it.Menu != nil {
+			o.Trailing = func() {
+				if it.Badge != nil {
+					Secondary(it.Badge)
+				}
+				if it.Trailing != nil {
+					it.Trailing()
+				}
+				if it.Menu != nil {
+					WithMenu(SmallIconButton("ellipsis", sayWith("moreFor", "label", it.Label), nil), it.Menu)
+				}
 			}
-			if it.Trailing != nil {
-				it.Trailing()
-			}
-			if it.Menu != nil {
-				WithMenu(SmallIconButton("ellipsis", sayWith("moreFor", "label", it.Label), nil), it.Menu)
-			}
-		}})
+		}
+		RowWith(o)
 	}
 	for _, more := range []func(){g.Footer, g.Actions} {
 		if more != nil {
@@ -366,7 +444,7 @@ func (n *Navigation) backBar(id string) {
 	ui.Row().Style(s.Width(s.Fill), s.Height(d.Metrics.Toolbar), s.Align(s.Center), s.NoShrink(true),
 		s.Padding(0, 8)).Children(func() {
 		IconButton("chevron.left", say("back"), n.router.Back)
-		ui.Text(func() string { return n.title(id) }).Style(s.Grow(1), s.TextAlign(s.Center), s.SingleLine(true), s.FontSize(d.Type.Headline), s.FontWeight(s.Semibold)).Role(ui.RoleHeading)
+		ui.Text(func() string { return n.title(id) }).Style(s.Grow(1), s.TextAlign(s.Center), s.SingleLine(true), barFont(d.Type.Headline), s.FontWeight(s.Semibold)).Role(ui.RoleHeading)
 		ui.Box().Style(s.Width(d.Metrics.IconButton))
 	})
 }
@@ -376,7 +454,7 @@ func ToolGroup(fn func()) ui.Element {
 	h := Current().Metrics.IconButton + 8
 	return onGlass(ui.Row().Role(ui.RoleToolbar).Style(
 		s.Align(s.Center), s.Gap(2), s.Height(h), s.Padding(0, 4), s.NoShrink(true),
-	), h/2, Current().Touch).Children(fn)
+	), h/2, true).Children(fn)
 }
 
 // OnGlass makes el a pane of Liquid Glass with corners of a radius, for
@@ -390,9 +468,21 @@ func OnGlass(el ui.Element, radius float32) ui.Element {
 // onGlass is OnGlass, whose pane swells a little under a finger where it is
 // interactive, as the system's controls do.
 func onGlass(el ui.Element, radius float32, interactive bool) ui.Element {
-	return el.Style(s.Radius(radius),
+	d := Current()
+	if d.Parts.Surface != nil {
+		return d.Parts.Surface(el, radius, interactive)
+	}
+	if d.SolidSurfaces {
+		return el.Style(s.Radius(min(radius, d.Metrics.CardRadius)), s.Background(d.Colors.Raised), s.BorderWidth(1), s.BorderColor(s.Palette.Border), controlBorder())
+	}
+	el.Style(s.Radius(radius),
 		// Glass over plain white is white: an edge and a shadow set it apart.
 		s.BorderWidth(1), s.BorderColor(s.LightDark(s.RGBA(0, 0, 0, 0.08), s.Transparent)),
 		s.Shadow(s.BoxShadow{Y: 1, Blur: 6, Color: s.RGBA(0, 0, 0, 0.07)}),
-	).Material(glass.Glass{Interactive: interactive})
+		controlBorder(),
+	)
+	if d.GlassTint != nil {
+		return el.MaterialFunc(func() ui.Material { return glass.Glass{Interactive: interactive, Tint: d.GlassTint()} })
+	}
+	return el.Material(glass.Glass{Interactive: interactive})
 }

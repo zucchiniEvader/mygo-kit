@@ -27,7 +27,8 @@ type SheetOptions struct {
 	// Width is the sheet's on a desktop, 460 by default.
 	Width float32
 	// Detents are the heights it rests at on a phone, as fractions of the
-	// window's: half and nearly all by default.
+	// window height. Defaults to half and nearly full, or nearly full
+	// alone at accessibility text sizes.
 	Detents []float32
 	// Done labels the button that closes it, "Done" by default, which Return
 	// presses too.
@@ -102,18 +103,30 @@ func Sheet(open *ui.Signal[bool], o SheetOptions, content func()) {
 func touchSheet(open *ui.Signal[bool], o SheetOptions, done func(), returns func(ui.KeyEvent) bool, content func()) {
 	d := Current()
 	m := d.Metrics
-	if len(o.Detents) == 0 {
+	autoHeight := len(o.Detents) == 0
+	if autoHeight {
 		o.Detents = []float32{0.5, 0.92}
 	}
 	if o.Width == 0 {
 		o.Width = 540
 	}
+	c := ui.Current()
 	head := func() {
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.NoShrink(true)).OnKey(returns).Children(func() {
-			title := s.Of(s.Grow(1), s.MinWidth(0))
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.NoShrink(true), s.Dynamic(func() s.Attr {
+			if stackLabels(c) {
+				return s.Direction(s.Vertical)
+			}
+			return s.Attr{}
+		})).OnKey(returns).Children(func() {
+			title := s.Dynamic(func() s.Attr {
+				if stackLabels(c) {
+					return s.Of(s.Width(s.Fill), s.TextAlign(s.Center))
+				}
+				return s.Of(s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+			})
 			if o.Cancel {
 				Button(say("cancel"), func() { open.Set(false) })
-				Headline(o.Title).Style(title, s.TextAlign(s.Center), s.SingleLine(true))
+				Headline(o.Title).Style(title, s.TextAlign(s.Center))
 			} else {
 				Title(o.Title).Style(title)
 			}
@@ -122,12 +135,14 @@ func touchSheet(open *ui.Signal[bool], o SheetOptions, done func(), returns func
 	}
 	// The system draws its bar over all the window shows, a sheet too: the
 	// tallest stops below it.
-	c := ui.Current()
 	safe, size := c.SafeArea(), c.Size()
 	detents := func() []float32 {
 		most := float32(0.92)
 		if h := size.Get().Height; h > 0 {
 			most = min(most, 1-(safe.Get().Top+6)/h)
+		}
+		if autoHeight && stackLabels(c) {
+			return []float32{most}
 		}
 		var out []float32
 		for _, at := range o.Detents {
@@ -138,23 +153,34 @@ func touchSheet(open *ui.Signal[bool], o SheetOptions, done func(), returns func
 		return out
 	}
 	ui.Show(Compact, func() {
-		// mobile.Sheet's own corners are those of iOS 18: the face is the
-		// kit's, on a panel without one.
-		mobile.Sheet(open, mobile.SheetOptions{DetentsFunc: detents, Label: o.Title, Background: s.Transparent, NoGrabber: true}, func() {
-			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Height(s.Percent(220)),
-				s.Background(d.Colors.Raised), s.Radius(sheetRadius))
-			ui.Box().Style(s.Width(36), s.Height(5), s.Radius(2.5), s.Background(s.Palette.TextMuted.Alpha(0.35)),
-				s.AlignSelf(s.Center), s.NoShrink(true), s.Margin(6, 0, 7))
-			ui.Column().Style(s.Width(s.Fill), s.Padding(4, m.Margin, m.Margin), s.Gap(m.Margin)).OnKey(returns).Children(func() {
-				head()
-				content()
+		opts := mobile.SheetOptions{DetentsFunc: detents, Label: o.Title, Background: d.Colors.Raised}
+		if !d.SolidSurfaces {
+			opts.Background, opts.NoGrabber = s.Transparent, true
+		}
+		mobile.Sheet(open, opts, func() {
+			// UIKit's sheet has a larger corner than the default mobile panel.
+			if !d.SolidSurfaces {
+				ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Height(s.Percent(220)),
+					s.Background(d.Colors.Raised), s.Radius(sheetRadius))
+				ui.Box().Style(s.Width(36), s.Height(5), s.Radius(2.5), s.Background(s.Palette.TextMuted.Alpha(0.35)),
+					s.AlignSelf(s.Center), s.NoShrink(true), s.Margin(6, 0, 7))
+			}
+			ui.ScrollView().Style(s.Width(s.Fill), s.MinHeight(0), s.Grow(1)).OnKey(returns).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(4, m.Margin, m.Margin), s.Gap(m.Margin), s.NoShrink(true)).Children(func() {
+					head()
+					content()
+				})
 			})
 		})
 	}, func() {
 		ui.DialogBase(open, func(backdrop, panel ui.Element) {
 			backdrop.Style(scrim, s.Padding(24), ui.Animate(appear), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)))
+			radius := float32(sheetRadius)
+			if d.SolidSurfaces {
+				radius = m.CardRadius
+			}
 			panel.Label(o.Title).Style(
-				s.Background(d.Colors.Raised), s.Radius(sheetRadius), s.Overflow(s.Clip),
+				s.Background(d.Colors.Raised), s.Radius(radius), s.Overflow(s.Clip),
 				s.Shadow(s.BoxShadow{Y: 15, Blur: 75, Color: s.RGBA(0, 0, 0, 0.18)}),
 				s.Width(o.Width), s.MaxWidth(s.Percent(100)), s.MinHeight(min(o.Width, 320)), s.MaxHeight(s.Percent(100)),
 				ui.Animate(rise), s.Enter(s.Opacity(0), s.Y(60)), s.Exit(s.Opacity(0), s.Y(60)),
@@ -241,7 +267,7 @@ func Confirm(open *ui.Signal[bool], o ConfirmOptions) {
 	if o.Cancel == "" {
 		o.Cancel = say("cancel")
 	}
-	if d.Touch {
+	if d.Touch && !d.SolidSurfaces {
 		alert(open, o)
 		return
 	}
@@ -254,7 +280,7 @@ func Confirm(open *ui.Signal[bool], o ConfirmOptions) {
 			ui.Animate(appear), s.Enter(s.Opacity(0), s.Scale(1.06)), s.Exit(s.Opacity(0)))
 		Headline(o.Title)
 		if o.Message != "" {
-			Secondary(o.Message).Style(s.FontSize(d.Type.Callout))
+			Secondary(o.Message).Style(fontSize(d.Type.Callout))
 		}
 		kind := Prominent
 		if o.Destructive {
@@ -299,8 +325,19 @@ func alert(open *ui.Signal[bool], o ConfirmOptions) {
 		if o.Destructive {
 			kind = Destructive
 		}
-		ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
-			face := s.Of(s.Grow(1), s.Width(0), s.Height(high), s.Radius(high/2))
+		c := ui.Current()
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Dynamic(func() s.Attr {
+			if stackLabels(c) {
+				return s.Direction(s.Vertical)
+			}
+			return s.Attr{}
+		})).Children(func() {
+			face := s.Of(s.MinHeight(high), s.Radius(high/2), s.Dynamic(func() s.Attr {
+				if stackLabels(c) {
+					return s.Width(s.Fill)
+				}
+				return s.Of(s.Grow(1), s.Width(0))
+			}))
 			cancel := ButtonWith(o.Cancel, ButtonOptions{}, func() { open.Set(false) }).Style(face)
 			act := ButtonWith(o.Action, ButtonOptions{Kind: kind}, func() {
 				open.Set(false)

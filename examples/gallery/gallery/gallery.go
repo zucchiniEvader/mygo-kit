@@ -58,7 +58,7 @@ func New() *App {
 		volume: ui.NewSignal(0.6), count: ui.NewSignal(3.0),
 		view: ui.NewSignal("list"), quality: ui.NewSignal("high"), when: ui.NewSignal("daily"),
 		clicks: ui.NewSignal(0), order: ui.NewSignal(ui.SortOrder{Column: "Name"}),
-		papers: ui.NewSignalFunc([]*note{{"Shopping"}, {"Ideas"}}, nil), naming: ui.NewSignal[*note](nil), deleting: ui.NewSignal[*note](nil),
+		papers: ui.NewSignalFunc([]*note{{name: "Shopping"}, {name: "Ideas"}}, nil), naming: ui.NewSignal[*note](nil), deleting: ui.NewSignal[*note](nil),
 	}
 	for i := range 8 {
 		a.say(i%2 == 0, []string{"Does it follow the end?", "It does, until you scroll away from it."}[i%2])
@@ -507,11 +507,25 @@ func (a *App) overlays() {
 			}
 		})
 	}
-	kit.Sheet(a.sheet, kit.SheetOptions{Title: "New Note"}, func() {
-		kit.TextField(a.name, "Name")
+	// A drag to dismiss and Cancel both discard the draft.
+	name, sync, quality := ui.NewSignal(""), ui.NewSignal(false), ui.NewSignal("")
+	ui.Watch(a.sheet.Get, func(open, _ bool) {
+		if open {
+			name.Set("")
+			sync.Set(a.sync.Peek())
+			quality.Set(a.quality.Peek())
+		}
+	})
+	kit.Sheet(a.sheet, kit.SheetOptions{
+		Title: "New Note", Cancel: true, Ready: func() bool { return strings.TrimSpace(name.Get()) != "" }, OnDone: func() {
+			n := &note{name: strings.TrimSpace(name.Peek()), sync: sync.Peek(), quality: quality.Peek()}
+			a.papers.Set(append(slices.Clone(a.papers.Peek()), n))
+		},
+	}, func() {
+		kit.TextField(name, "Name")
 		kit.Section("", func() {
-			kit.Row("iCloud Sync", func() { kit.Toggle(a.sync, "iCloud Sync") })
-			kit.Row("Quality", func() { kit.Picker("Quality", a.quality, qualities...) })
+			kit.Row("iCloud Sync", func() { kit.Toggle(sync, "iCloud Sync") })
+			kit.Row("Quality", func() { kit.Picker("Quality", quality, qualities...) })
 		})
 	})
 	kit.Confirm(a.confirm, kit.ConfirmOptions{Title: "Send the report now?", Message: "Three people will get it.", Action: "Send", OnAction: a.click})
@@ -519,7 +533,10 @@ func (a *App) overlays() {
 }
 
 // note is one to rename and delete.
-type note struct{ name string }
+type note struct {
+	name, quality string
+	sync          bool
+}
 
 // aboutPapers are the sheet and the question about one of the notes.
 func (a *App) aboutPapers() {
@@ -530,7 +547,9 @@ func (a *App) aboutPapers() {
 			OnDone: func() {
 				a.papers.Update(func(list []*note) []*note {
 					list = slices.Clone(list)
-					list[slices.Index(list, n)] = &note{a.name.Peek()}
+					renamed := *n
+					renamed.name = a.name.Peek()
+					list[slices.Index(list, n)] = &renamed
 					return list
 				})
 			},
